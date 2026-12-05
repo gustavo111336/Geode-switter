@@ -153,6 +153,7 @@ protected:
 
         p->m_yVelocity = 0.0;
         p->m_isOnGround = false;
+        p->setRotation(0.f);
         switch (id) {
             case 1: p->toggleFlyMode(true, false); break;
             case 2: p->toggleRollMode(true, false); break;
