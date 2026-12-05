@@ -29,11 +29,7 @@ class $modify(AutoPassPlayLayer, PlayLayer) {
     void setBotHold(bool hold) {
         if (m_fields->m_holding == hold) return;
         m_fields->m_holding = hold;
-        if (hold) {
-            this->pushButton(1, true);
-        } else {
-            this->releaseButton(1, true);
-        }
+        this->handleButton(hold, 1, true);
     }
 
     void postUpdate(float dt) {
@@ -95,9 +91,7 @@ class $modify(AutoPassPlayLayer, PlayLayer) {
             }
         }
 
-        // Controle por gamemode ativo
         if (m_player1->m_isShip || m_player1->m_isBird) {
-            // Nave / UFO: mantem altitude segura longe de espinhos
             if (hazardBelow || pPos.y < 145.f) {
                 setBotHold(true);
                 m_fields->m_holdTimer = 0.08f;
@@ -105,7 +99,6 @@ class $modify(AutoPassPlayLayer, PlayLayer) {
                 setBotHold(false);
             }
         } else if (m_player1->m_isDart) {
-            // Wave: alterna subida e descida desviando de perigos
             if (hazardBelow || pPos.y < 140.f) {
                 setBotHold(true);
                 m_fields->m_holdTimer = 0.07f;
@@ -118,7 +111,6 @@ class $modify(AutoPassPlayLayer, PlayLayer) {
                 m_fields->m_holdTimer = 0.05f;
             }
         } else {
-            // Cube, Ball, Robot, Spider: pula/troca gravidade quando ha perigo ou orb na frente
             if ((dangerAhead || orbAhead) && (m_player1->m_isOnGround || orbAhead)) {
                 setBotHold(true);
                 m_fields->m_holdTimer = m_player1->m_isRobot ? 0.16f : 0.06f;
@@ -128,8 +120,10 @@ class $modify(AutoPassPlayLayer, PlayLayer) {
 };
 
 class $modify(AutoPassPauseLayer, PauseLayer) {
-    CCMenuItemSpriteExtra* m_toggleBtn = nullptr;
-    async::TaskHolder<web::WebResponse> m_aiListener;
+    struct Fields {
+        CCMenuItemSpriteExtra* m_toggleBtn = nullptr;
+        async::TaskHolder<web::WebResponse> m_aiListener;
+    };
 
     void customSetup() {
         PauseLayer::customSetup();
@@ -149,7 +143,7 @@ class $modify(AutoPassPauseLayer, PauseLayer) {
             0.7f
         );
         spr->setScale(0.65f);
-        m_toggleBtn = CCMenuItemSpriteExtra::create(
+        m_fields->m_toggleBtn = CCMenuItemSpriteExtra::create(
             spr,
             this,
             menu_selector(AutoPassPauseLayer::onToggleAutoPass)
@@ -163,7 +157,7 @@ class $modify(AutoPassPauseLayer, PauseLayer) {
             menu_selector(AutoPassPauseLayer::onAskGeminiTip)
         );
 
-        menu->addChild(m_toggleBtn);
+        menu->addChild(m_fields->m_toggleBtn);
         menu->addChild(aiBtn);
         menu->updateLayout();
         this->addChild(menu);
@@ -173,7 +167,7 @@ class $modify(AutoPassPauseLayer, PauseLayer) {
         g_autoPassEnabled = !g_autoPassEnabled;
         Mod::get()->setSettingValue("auto-pass-enabled", g_autoPassEnabled);
 
-        if (m_toggleBtn) {
+        if (m_fields->m_toggleBtn) {
             auto spr = ButtonSprite::create(
                 g_autoPassEnabled ? "Auto Pass: ON" : "Auto Pass: OFF",
                 "goldFont.fnt",
@@ -181,7 +175,7 @@ class $modify(AutoPassPauseLayer, PauseLayer) {
                 0.7f
             );
             spr->setScale(0.65f);
-            m_toggleBtn->setNormalImage(spr);
+            m_fields->m_toggleBtn->setNormalImage(spr);
         }
 
         Notification::create(
@@ -228,7 +222,7 @@ class $modify(AutoPassPauseLayer, PauseLayer) {
         req.header("Content-Type", "application/json");
         req.bodyJSON(body);
 
-        m_aiListener.spawn(
+        m_fields->m_aiListener.spawn(
             req.post(url),
             [](web::WebResponse res) {
                 if (!res.ok()) {
