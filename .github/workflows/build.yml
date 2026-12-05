@@ -17,7 +17,7 @@ jobs:
       - name: Install build tools & Android NDK
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build cmake unzip curl jq file
+          sudo apt-get install -y ninja-build cmake unzip curl jq file coreutils
           NDK_VERSION="r26d"
           curl -fsSL "https://dl.google.com/android/repository/android-ndk-${NDK_VERSION}-linux.zip" -o ndk.zip
           unzip -q ndk.zip -d $HOME/ndk
@@ -46,8 +46,8 @@ jobs:
           echo "$(dirname "$CLI_BIN")" >> $GITHUB_PATH
           export PATH="$(dirname "$CLI_BIN"):$PATH"
 
-          # Cria perfil inicial da CLI sem travar em prompt interativo
-          yes "" | geode config setup || true
+          # Alimenta respostas validas com limite de tempo para nao travar em loop
+          printf "1\ndefault\n%s\n%s\ny\nn\n" "$HOME/geode-sdk" "$HOME/ndk/android-ndk-r26d" | timeout 15 geode config setup || true
           geode config set sdk-path "$HOME/geode-sdk" || true
 
       - name: Install Geode SDK v6.0.0 & Android64 binaries
