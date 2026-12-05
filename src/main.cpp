@@ -1,7 +1,6 @@
 #include <Geode/Geode.hpp>
 using namespace geode::prelude;
 
-#include <Geode/cocos/CCDirector.h>
 #include <Geode/binding/GameLevelManager.hpp>
 #include <Geode/binding/LevelInfoLayer.hpp>
 #include <Geode/binding/FMODAudioEngine.hpp>
@@ -11,9 +10,8 @@ using namespace geode::prelude;
 #include "levels.hpp"
 
 #include <filesystem>
+#include <set>
 #include <string>
-
-// i should really implement the thing where the actual bgm plays when exiting a map level
 
 static bool c_custom = false;
 static std::vector<std::string> c_customBG;
@@ -21,10 +19,10 @@ static std::vector<std::string> g_customBGM;
 
 static std::vector<World> customTM(float width, float height) {
     auto configDir = Mod::get()->getConfigDir(true);
-    std::string customDir = (configDir / "custom").string();
-    geode::utils::file::createDirectory(customDir);
+    auto customDir = configDir / "custom";
+    (void)geode::utils::file::createDirectoryAll(customDir);
 
-    auto gg = geode::utils::file::readString(customDir + "/map.json");
+    auto gg = geode::utils::file::readString(customDir / "map.json");
     if (!gg) {
         c_custom = false;
         c_customBG.clear();
@@ -32,8 +30,8 @@ static std::vector<World> customTM(float width, float height) {
         return getWorlds(width, height);
     }
 
-    auto yayyyy = matjson::parse(*gg); // matpat parse
-    if (!yayyyy) {
+    auto yayyyy = matjson::parse(*gg);
+    if (!yayyyy || !yayyyy->isArray()) {
         c_custom = false;
         c_customBG.clear();
         g_customBGM.clear();
@@ -92,12 +90,14 @@ public:
         level->m_userID = wlvl.userID;
         auto scene = LevelInfoLayer::scene(level, false);
         scene->setUserObject("is-world-level"_spr, CCBool::create(true));
-        CCDirector::get()->pushScene(CCTransitionFade::create(0.5f, scene));
+        CCDirector::sharedDirector()->pushScene(CCTransitionFade::create(0.5f, scene));
     }
     void levelDownloadFailed(int id) override {
-        FLAlertLayer::create("Download Failed",
+        FLAlertLayer::create(
+            "Download Failed",
             "Failed to download the level. Please try again later.",
-            "OK")->show();
+            "OK"
+        )->show();
         GameLevelManager::get()->m_levelDownloadDelegate = nullptr;
     }
 };
@@ -114,19 +114,19 @@ public:
 
     bool init() override {
         if (!CCLayer::init()) return false;
-        auto win = CCDirector::get()->getWinSize();
+        auto win = CCDirector::sharedDirector()->getWinSize();
 
         auto menu = CCMenu::create();
         menu->setID("world-menu");
-        menu->setPosition({0,0});
+        menu->setPosition({0, 0});
         addChild(menu);
 
         auto discordSpr = CCSprite::createWithSpriteFrameName("gj_discordIcon_001.png");
-        auto discordBtn = CCMenuItemSpriteExtra::create(discordSpr, nullptr, this, menu_selector(WorldsLayer::onDiscord));
+        auto discordBtn = CCMenuItemSpriteExtra::create(discordSpr, this, menu_selector(WorldsLayer::onDiscord));
         discordBtn->setID("discord-btn");
         discordBtn->setPosition({
-            win.width - discordSpr->getContentSize().width/2 - 13.f,
-            discordSpr->getContentSize().height/2 + 20.f
+            win.width - discordSpr->getContentSize().width / 2 - 13.f,
+            discordSpr->getContentSize().height / 2 + 20.f
         });
         menu->addChild(discordBtn);
 
@@ -143,26 +143,26 @@ public:
         this->addChild(funnytext);
 
         auto backSpr = CCSprite::createWithSpriteFrameName("GJ_arrow_01_001.png");
-        auto backBtn = CCMenuItemSpriteExtra::create(backSpr, nullptr, this, menu_selector(WorldsLayer::onBack));
+        auto backBtn = CCMenuItemSpriteExtra::create(backSpr, this, menu_selector(WorldsLayer::onBack));
         backBtn->setPosition({30.f, win.height - 30.f});
         backBtn->setID("back-btn");
         menu->addChild(backBtn);
 
         auto prevSpr = CCSprite::createWithSpriteFrameName("GJ_arrow_03_001.png");
-        prevBtn = CCMenuItemSpriteExtra::create(prevSpr, nullptr, this, menu_selector(WorldsLayer::onMINUSWORLD));
+        prevBtn = CCMenuItemSpriteExtra::create(prevSpr, this, menu_selector(WorldsLayer::onMINUSWORLD));
         prevBtn->setPosition({50.f, win.height / 2});
         prevBtn->setID("prev-btn");
         menu->addChild(prevBtn);
 
         auto nextSpr = CCSprite::createWithSpriteFrameName("GJ_arrow_03_001.png");
         nextSpr->setFlipX(true);
-        nextBtn = CCMenuItemSpriteExtra::create(nextSpr, nullptr, this, menu_selector(WorldsLayer::onPLUSWORLD));
+        nextBtn = CCMenuItemSpriteExtra::create(nextSpr, this, menu_selector(WorldsLayer::onPLUSWORLD));
         nextBtn->setPosition({win.width - 50.f, win.height / 2});
         nextBtn->setID("next-btn");
         menu->addChild(nextBtn);
 
         auto customMaps = CCSprite::createWithSpriteFrameName("GJ_chatBtn_01_001.png");
-        auto customMapBtn = CCMenuItemSpriteExtra::create(customMaps, nullptr, this, menu_selector(WorldsLayer::onCM));
+        auto customMapBtn = CCMenuItemSpriteExtra::create(customMaps, this, menu_selector(WorldsLayer::onCM));
         customMapBtn->setPosition({20.f, win.height / 12});
         customMapBtn->setID("custom-btn");
         menu->addChild(customMapBtn);
@@ -174,7 +174,7 @@ public:
     }
 
     void refreshLvls(float) {
-        auto win = CCDirector::get()->getWinSize();
+        auto win = CCDirector::sharedDirector()->getWinSize();
         auto menu = static_cast<CCMenu*>(this->getChildByID("world-menu"));
         if (!menu) return;
         auto children = menu->getChildren();
@@ -183,7 +183,7 @@ public:
                 auto btn = static_cast<CCNode*>(children->objectAtIndex(i));
                 std::string id = btn->getID();
                 if (id.rfind("lvl-", 0) == 0) {
-                   menu->removeChild(btn, true);
+                    menu->removeChild(btn, true);
                 }
             }
         }
@@ -200,25 +200,19 @@ public:
         }
 
         CCSprite* newBg = nullptr;
-
         if (!naruto.empty()) {
             newBg = CCSprite::create(naruto.c_str());
         }
 
         if (!newBg) {
-            std::string awesome = "World"_spr + std::to_string(theWorldWeAreIn + 1) + ".png";
+            std::string awesome = fmt::format("{}/World{}.png", Mod::get()->getID(), theWorldWeAreIn + 1);
             newBg = CCSprite::create(awesome.c_str());
-            // alright so it would very funny if custom maps have more worlds then i have worlds for the main game
-            // and one of their worlds panics and then falls back to using World99.png or whatever even though it
-            // doesnt exist then all you see is darkness :trollface:
-
-            // thank you for reading my useless yapping, have a nice day -jarvisdevil
         }
 
         if (newBg) {
             newBg->setID("world-bg");
             newBg->setAnchorPoint({0.5f, 0.5f});
-            newBg->setPosition({ win.width / 2, win.height / 2 });
+            newBg->setPosition({win.width / 2, win.height / 2});
 
             float scaleX = 1.0f;
             float scaleY = 1.0f;
@@ -235,13 +229,16 @@ public:
             this->addChild(newBg, -1);
         }
 
-        static_cast<CCLabelBMFont*>(this->getChildByID("world-name"))->setString(world.title.c_str());
-        static_cast<CCLabelBMFont*>(this->getChildByID("funny-text"))->setString(world.desc.c_str());
+        if (auto lbl = static_cast<CCLabelBMFont*>(this->getChildByID("world-name"))) {
+            lbl->setString(world.title.c_str());
+        }
+        if (auto lbl = static_cast<CCLabelBMFont*>(this->getChildByID("funny-text"))) {
+            lbl->setString(world.desc.c_str());
+        }
 
         std::string epicSounds;
         if (c_custom && theWorldWeAreIn < g_customBGM.size() && !g_customBGM[theWorldWeAreIn].empty()) {
             epicSounds = (geode::Mod::get()->getConfigDir(true) / "custom" / "music" / g_customBGM[theWorldWeAreIn]).string();
-            // fun fact: i used getConfigDir(true) three times here.
         } else {
             epicSounds = world.audio;
         }
@@ -260,14 +257,15 @@ public:
 
         cocos2d::CCArray* arr = GameLevelManager::get()->getCompletedLevels(false);
         std::set<int> completed;
-        for (unsigned i = 0; i < arr->count(); ++i) {
-            if (auto g = typeinfo_cast<GJGameLevel*>(arr->objectAtIndex(i))) {
-                completed.insert(g->m_levelID);
+        if (arr) {
+            for (unsigned i = 0; i < arr->count(); ++i) {
+                if (auto g = typeinfo_cast<GJGameLevel*>(arr->objectAtIndex(i))) {
+                    completed.insert(g->m_levelID);
+                }
             }
         }
 
         bool unlockAll = geode::Mod::get()->getSettingValue<bool>("unlock-all");
-        // ^^^ killing "why is the map so hard" comments since 2025!
         bool uhh = false;
         for (size_t i = 0; i < lvls.size(); ++i) {
             const auto& e = lvls[i];
@@ -278,17 +276,18 @@ public:
             if (!unlocked) { uhh = true; }
             if (uhh && !unlockAll) { continue; }
 
-            const char* frame = unlocked
-                ? "worldLevelBtn_001.png"_spr
-                : "worldLevelBtn_locked_001.png"_spr;
+            std::string frame = unlocked
+                ? fmt::format("{}/worldLevelBtn_001.png", Mod::get()->getID())
+                : fmt::format("{}/worldLevelBtn_locked_001.png", Mod::get()->getID());
 
-            auto spr = CCSprite::createWithSpriteFrameName((std::string(frame)).c_str());
+            auto spr = CCSprite::createWithSpriteFrameName(frame.c_str());
+            if (!spr) continue;
             if (i == lvls.size() - 1) { spr->setScale(2.0f); }
             if (completed.count(e.levelID) > 0) {
                 spr->setColor(ccc3(0, 255, 0));
             }
 
-            auto btn = CCMenuItemSpriteExtra::create(spr, nullptr, this, menu_selector(WorldsLayer::onWorld));
+            auto btn = CCMenuItemSpriteExtra::create(spr, this, menu_selector(WorldsLayer::onWorld));
             btn->setID("lvl-" + std::to_string(e.levelID));
             btn->setTag(e.levelID);
             btn->setPosition({e.x, e.y});
@@ -296,8 +295,8 @@ public:
             menu->addChild(btn);
         }
 
-        prevBtn->setVisible(theWorldWeAreIn > 0);
-        nextBtn->setVisible(theWorldWeAreIn + 1 < worlds.size());
+        if (prevBtn) prevBtn->setVisible(theWorldWeAreIn > 0);
+        if (nextBtn) nextBtn->setVisible(theWorldWeAreIn + 1 < worlds.size());
     }
 
     void onMINUSWORLD(CCObject*) {
@@ -307,7 +306,7 @@ public:
     }
 
     void onPLUSWORLD(CCObject*) {
-        auto win = CCDirector::get()->getWinSize();
+        auto win = CCDirector::sharedDirector()->getWinSize();
         auto worlds = getWorlds(win.width, win.height);
         if (theWorldWeAreIn + 1 >= worlds.size()) return;
 
@@ -318,7 +317,11 @@ public:
         }
 
         if (!ifSpaceUKd(worlds[theWorldWeAreIn].levels)) {
-            FLAlertLayer::create("Woah there!", "<cy>Please beat all the levels</c> <cj>before moving on to the next world!</c>", "OK")->show();
+            FLAlertLayer::create(
+                "Woah there!",
+                "<cy>Please beat all the levels</c> <cj>before moving on to the next world!</c>",
+                "OK"
+            )->show();
             return;
         }
         theWorldWeAreIn++;
@@ -343,9 +346,11 @@ public:
         if (geode::Mod::get()->getSettingValue<bool>("unlock-all")) return true;
         cocos2d::CCArray* arr = GameLevelManager::get()->getCompletedLevels(false);
         std::set<int> completed;
-        for (unsigned i = 0; i < arr->count(); ++i)
-            if (auto g = typeinfo_cast<GJGameLevel*>(arr->objectAtIndex(i)))
-                completed.insert(g->m_levelID);
+        if (arr) {
+            for (unsigned i = 0; i < arr->count(); ++i)
+                if (auto g = typeinfo_cast<GJGameLevel*>(arr->objectAtIndex(i)))
+                    completed.insert(g->m_levelID);
+        }
         for (const auto& e : levels)
             if (!completed.count(e.levelID)) return false;
         return true;
@@ -357,15 +362,14 @@ public:
 
     void onBack(CCObject*) {
         GameManager::get()->fadeInMenuMusic();
-        CCDirector::get()->replaceScene(
+        CCDirector::sharedDirector()->replaceScene(
             CCTransitionFade::create(0.5f, CreatorLayer::scene())
-            // boo hoo, i havent fixed it
         );
     }
 
     void onWorld(CCObject* sender) {
         int id = static_cast<CCMenuItemSpriteExtra*>(sender)->getTag();
-        auto win = CCDirector::get()->getWinSize();
+        auto win = CCDirector::sharedDirector()->getWinSize();
         auto worlds = getWorlds(win.width, win.height);
         for (const auto& w : worlds)
             for (const auto& e : w.levels)
@@ -396,23 +400,30 @@ class $modify(TMCreatorLayer, CreatorLayer) {
             }
 
             auto worlds = CCSprite::create("worlds.png"_spr);
-            worlds->setScale(0.75f);
-            auto worldsBtn = CCMenuItemSpriteExtra::create(worlds, nullptr, this, menu_selector(TMCreatorLayer::onAdventureMap));
-            worldsBtn->setID("worlds-button");
-            worldsBtn->setPosition(mapBtn->getPositionX() + 2.f, mapBtn->getPositionY() - 2.f);
-            menu->addChild(worldsBtn);
+            if (worlds) {
+                worlds->setScale(0.75f);
+                auto worldsBtn = CCMenuItemSpriteExtra::create(worlds, this, menu_selector(TMCreatorLayer::onAdventureMap));
+                worldsBtn->setID("worlds-button");
+                if (mapBtn) {
+                    worldsBtn->setPosition(mapBtn->getPositionX() + 2.f, mapBtn->getPositionY() - 2.f);
+                }
+                menu->addChild(worldsBtn);
+            }
         }
         return true;
     }
 
     void onAdventureMap(CCObject* sender) {
-        CCDirector::get()->replaceScene(CCTransitionFade::create(0.5f, WorldsLayer::scene()));
+        CCDirector::sharedDirector()->replaceScene(CCTransitionFade::create(0.5f, WorldsLayer::scene()));
     }
 };
 
 class $modify(TMLevelInfoLayer, LevelInfoLayer) {
     void onBack(CCObject* sender) {
-        if (this->getUserObject("is-world-level"_spr)) CCDirector::get()->popSceneWithTransition(0.5f, PopTransition::kPopTransitionFade);
-        else LevelInfoLayer::onBack(sender);
+        if (this->getUserObject("is-world-level"_spr)) {
+            CCDirector::sharedDirector()->popSceneWithTransition(0.5f, PopTransition::kPopTransitionFade);
+        } else {
+            LevelInfoLayer::onBack(sender);
+        }
     }
 };
