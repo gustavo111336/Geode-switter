@@ -84,19 +84,22 @@ protected:
             "Use IDs comuns de GD: 1=bloco solido padrao, 8=espinho padrao, 12=portal cubo, 13=portal ship, 660=portal wave, 899=color trigger.\n"
             "Mantenha y >= 105 (chao e 105), x comecando em 150 e avancando de 30 em 30 ate ~1200, maximo de 35 objetos para manter performance.";
 
+        auto sysParts = matjson::Value::array();
+        sysParts.push(matjson::makeObject({{"text", systemInstruction}}));
+
+        auto userParts = matjson::Value::array();
+        userParts.push(matjson::makeObject({{"text", userPrompt}}));
+
+        auto contentsArr = matjson::Value::array();
+        contentsArr.push(matjson::makeObject({
+            {"parts", userParts}
+        }));
+
         matjson::Value body = matjson::makeObject({
             {"system_instruction", matjson::makeObject({
-                {"parts", matjson::Value::array({
-                    matjson::makeObject({{"text", systemInstruction}})
-                })}
+                {"parts", sysParts}
             })},
-            {"contents", matjson::Value::array({
-                matjson::makeObject({
-                    {"parts", matjson::Value::array({
-                        matjson::makeObject({{"text", userPrompt}})
-                    })}
-                })
-            })},
+            {"contents", contentsArr},
             {"generationConfig", matjson::makeObject({
                 {"responseMimeType", "application/json"}
             })}
