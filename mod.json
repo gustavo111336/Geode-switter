@@ -1,16 +1,29 @@
 {
-    "geode": "6.0.0",
-    "gd": {
-        "android": "2.2091",
-        "win": "2.2091"
+  "geode": "6.0.0",
+  "gd": {
+    "android": "2.2091",
+    "win": "2.2091"
+  },
+  "version": "v1.0.0",
+  "id": "gustavo.gamemode_switcher",
+  "name": "Gamemode Switcher",
+  "developer": "Gustavo",
+  "description": "Troca gamemode, plataforma/classico, gravidade e velocidade no menu de pause!",
+  "dependencies": {
+    "geode.node-ids": ">=v1.24.0"
+  },
+  "settings": {
+    "gemini-api-key": {
+      "name": "Gemini API Key",
+      "description": "Sua chave da API do Google AI Studio (Gemini).",
+      "type": "string",
+      "default": ""
     },
-    "version": "v1.0.0",
-    "id": "gustavo.gamemode_switcher",
-    "name": "Gamemode Switcher",
-    "developer": "Gustavo",
-    "description": "Troca gamemode, plataforma/classico, gravidade e velocidade no menu de pause!",
-    "dependencies": {
-        "geode.node-ids": ">=v1.24.0"
+    "gemini-model": {
+      "name": "Modelo Gemini",
+      "description": "Ex: gemini-2.5-flash ou gemini-2.5-pro",
+      "type": "string",
+      "default": "gemini-2.5-flash"
     }
+  }
 }
-
