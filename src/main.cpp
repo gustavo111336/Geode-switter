@@ -3,8 +3,10 @@
 #include <Geode/modify/PauseLayer.hpp>
 #include <Geode/utils/web.hpp>
 #include <matjson.hpp>
+#include <algorithm>
 #include <cmath>
 #include <string>
+#include <vector>
 
 using namespace geode::prelude;
 
@@ -20,10 +22,30 @@ static std::string trimStr(std::string s) {
     return s;
 }
 
+static bool isSpikeOrHazard(GameObject* obj) {
+    if (!obj) return false;
+    auto t = obj->m_objectType;
+    if (t == GameObjectType::Hazard || t == GameObjectType::AnimatedHazard) {
+        return true;
+    }
+    int id = obj->m_objectID;
+    switch (id) {
+        case 8: case 9: case 10: case 39: case 103: case 104: case 105:
+        case 243: case 667: case 744: case 1520: case 1715:
+            return true;
+        default:
+            return false;
+    }
+}
+
 class $modify(AutoPassPlayLayer, PlayLayer) {
     struct Fields {
         bool m_holding = false;
         float m_holdTimer = 0.f;
+        float m_cooldown = 0.f;
+        bool m_recordedDeath = false;
+        std::vector<float> m_failedXs;
+        unsigned int m_attemptCounter = 0;
     };
 
     void setBotHold(bool hold) {
@@ -32,14 +54,39 @@ class $modify(AutoPassPlayLayer, PlayLayer) {
         this->handleButton(hold, 1, true);
     }
 
+    void resetLevel() {
+        PlayLayer::resetLevel();
+        m_fields->m_holding = false;
+        m_fields->m_holdTimer = 0.f;
+        m_fields->m_cooldown = 0.f;
+        m_fields->m_recordedDeath = false;
+        ++m_fields->m_attemptCounter;
+        this->handleButton(false, 1, true);
+    }
+
     void postUpdate(float dt) {
         PlayLayer::postUpdate(dt);
 
-        if (!g_autoPassEnabled || !m_player1 || m_player1->m_isDead || m_hasCompletedLevel) {
+        if (!g_autoPassEnabled || !m_player1 || m_hasCompletedLevel) {
             if (m_fields->m_holding) {
                 setBotHold(false);
             }
             return;
+        }
+
+        if (m_player1->m_isDead) {
+            if (m_fields->m_holding) {
+                setBotHold(false);
+            }
+            if (!m_fields->m_recordedDeath) {
+                m_fields->m_recordedDeath = true;
+                m_fields->m_failedXs.push_back(m_player1->getPositionX());
+            }
+            return;
+        }
+
+        if (m_fields->m_cooldown > 0.f) {
+            m_fields->m_cooldown -= dt;
         }
 
         if (m_fields->m_holdTimer > 0.f) {
@@ -50,10 +97,35 @@ class $modify(AutoPassPlayLayer, PlayLayer) {
         }
 
         auto pPos = m_player1->getPosition();
+
+        // Verifica se ha historico de morte proximo daqui para variar o timing
+        float xAdjust = 0.f;
+        int nearDeaths = 0;
+        for (float fx : m_fields->m_failedXs) {
+            if (std::abs(fx - pPos.x) < 140.f) {
+                ++nearDeaths;
+            }
+        }
+        if (nearDeaths > 0) {
+            int pattern = (nearDeaths + static_cast<int>(m_fields->m_attemptCounter)) % 4;
+            if (pattern == 1) xAdjust = -22.f;      // pula mais cedo
+            else if (pattern == 2) xAdjust = 18.f; // espera um pouco mais
+            else if (pattern == 3) xAdjust = -35.f;
+        }
+
+        float speedMult = 1.0f;
+        if (m_player1->m_playerSpeed > 0.f) {
+            speedMult = std::clamp(m_player1->m_playerSpeed, 0.7f, 2.2f);
+        }
+
+        float lookahead = 105.f * speedMult + xAdjust;
+        lookahead = std::clamp(lookahead, 55.f, 210.f);
+
         bool dangerAhead = false;
         bool hazardBelow = false;
         bool hazardAbove = false;
         bool orbAhead = false;
+        float nearestHazardDx = lookahead;
 
         if (m_objects) {
             for (int i = 0; i < m_objects->count(); ++i) {
@@ -61,59 +133,75 @@ class $modify(AutoPassPlayLayer, PlayLayer) {
                 if (!obj || obj->m_isGroupDisabled) continue;
 
                 float dx = obj->getPositionX() - pPos.x;
-                if (dx < -10.f || dx > 115.f) continue;
+                if (dx < -15.f || dx > lookahead + 30.f) continue;
 
                 float dy = obj->getPositionY() - pPos.y;
-                auto type = obj->m_objectType;
 
-                if (type == GameObjectType::Hazard || type == GameObjectType::AnimatedHazard) {
-                    if (dx > 0.f && dx < 95.f && std::abs(dy) < 42.f) {
+                if (isSpikeOrHazard(obj)) {
+                    if (dx > 0.f && dx < lookahead && std::abs(dy) < 48.f) {
                         dangerAhead = true;
+                        nearestHazardDx = std::min(nearestHazardDx, dx);
                     }
-                    if (dy < 0.f && dy > -65.f && dx > -5.f && dx < 85.f) {
+                    if (dy < 0.f && dy > -75.f && dx > -10.f && dx < 95.f * speedMult) {
                         hazardBelow = true;
                     }
-                    if (dy > 0.f && dy < 65.f && dx > -5.f && dx < 85.f) {
+                    if (dy > 0.f && dy < 75.f && dx > -10.f && dx < 95.f * speedMult) {
                         hazardAbove = true;
                     }
-                } else if (
-                    type == GameObjectType::YellowJumpRing ||
-                    type == GameObjectType::PinkJumpRing ||
-                    type == GameObjectType::RedJumpRing ||
-                    type == GameObjectType::GravityRing ||
-                    type == GameObjectType::GreenRing ||
-                    type == GameObjectType::DashRing
-                ) {
-                    if (dx > 0.f && dx < 45.f && std::abs(dy) < 35.f) {
-                        orbAhead = true;
+                } else {
+                    auto t = obj->m_objectType;
+                    if (
+                        t == GameObjectType::YellowJumpRing ||
+                        t == GameObjectType::PinkJumpRing ||
+                        t == GameObjectType::RedJumpRing ||
+                        t == GameObjectType::GravityRing ||
+                        t == GameObjectType::GreenRing ||
+                        t == GameObjectType::DashRing
+                    ) {
+                        if (dx > 0.f && dx < 55.f * speedMult && std::abs(dy) < 42.f) {
+                            orbAhead = true;
+                        }
                     }
                 }
             }
         }
 
         if (m_player1->m_isShip || m_player1->m_isBird) {
-            if (hazardBelow || pPos.y < 145.f) {
+            if (hazardAbove && !hazardBelow) {
+                setBotHold(false);
+            } else if (hazardBelow || (pPos.y < 135.f && !hazardAbove)) {
                 setBotHold(true);
-                m_fields->m_holdTimer = 0.08f;
-            } else if (hazardAbove || pPos.y > 260.f) {
+                m_fields->m_holdTimer = 0.06f + (nearDeaths % 3) * 0.02f;
+            } else if (pPos.y > 255.f) {
                 setBotHold(false);
             }
         } else if (m_player1->m_isDart) {
-            if (hazardBelow || pPos.y < 140.f) {
+            if (hazardAbove && !hazardBelow) {
+                setBotHold(false);
+            } else if (hazardBelow || (pPos.y < 135.f && !hazardAbove)) {
                 setBotHold(true);
-                m_fields->m_holdTimer = 0.07f;
-            } else if (hazardAbove || pPos.y > 250.f) {
+                m_fields->m_holdTimer = 0.05f + (nearDeaths % 3) * 0.015f;
+            } else if (pPos.y > 245.f) {
                 setBotHold(false);
             }
         } else if (m_player1->m_isSwing) {
-            if (dangerAhead && m_fields->m_holdTimer <= 0.f) {
+            if ((dangerAhead || hazardBelow) && m_fields->m_cooldown <= 0.f) {
                 setBotHold(true);
                 m_fields->m_holdTimer = 0.05f;
+                m_fields->m_cooldown = 0.14f;
             }
         } else {
-            if ((dangerAhead || orbAhead) && (m_player1->m_isOnGround || orbAhead)) {
+            // Cube, Ball, Robot, Spider
+            if (orbAhead && m_fields->m_cooldown <= 0.f) {
                 setBotHold(true);
-                m_fields->m_holdTimer = m_player1->m_isRobot ? 0.16f : 0.06f;
+                m_fields->m_holdTimer = 0.06f;
+                m_fields->m_cooldown = 0.10f;
+            } else if (dangerAhead && m_player1->m_isOnGround && m_fields->m_cooldown <= 0.f) {
+                float distRatio = std::clamp(nearestHazardDx / std::max(lookahead, 1.f), 0.2f, 1.0f);
+                float baseHold = m_player1->m_isRobot ? (0.12f + 0.10f * distRatio) : (0.04f + 0.05f * distRatio);
+                setBotHold(true);
+                m_fields->m_holdTimer = baseHold;
+                m_fields->m_cooldown = 0.12f;
             }
         }
     }
