@@ -121,14 +121,15 @@ protected:
         p->toggleSpiderMode(false, false);
         p->toggleSwingMode(false, false);
 
+        p->m_yVelocity = 0.0;
         switch (id) {
-            case 1: p->toggleFlyMode(true, true); break;
-            case 2: p->toggleRollMode(true, true); break;
-            case 3: p->toggleBirdMode(true, true); break;
-            case 4: p->toggleDartMode(true, true); break;
-            case 5: p->toggleRobotMode(true, true); break;
-            case 6: p->toggleSpiderMode(true, true); break;
-            case 7: p->toggleSwingMode(true, true); break;
+            case 1: p->toggleFlyMode(true, false); break;
+            case 2: p->toggleRollMode(true, false); break;
+            case 3: p->toggleBirdMode(true, false); break;
+            case 4: p->toggleDartMode(true, false); break;
+            case 5: p->toggleRobotMode(true, false); break;
+            case 6: p->toggleSpiderMode(true, false); break;
+            case 7: p->toggleSwingMode(true, false); break;
             default: break; // 0 = Cube
         }
     }
@@ -148,8 +149,15 @@ protected:
         auto pl = PlayLayer::get();
         if (!pl || !pl->m_player1) return;
         bool isPlat = (sender->getTag() == 1);
+        pl->m_isPlatformer = isPlat;
         pl->m_player1->togglePlatformerMode(isPlat);
-        if (pl->m_player2) pl->m_player2->togglePlatformerMode(isPlat);
+        pl->m_player1->m_platformerXVelocity = 0.0;
+        pl->m_player1->m_yVelocity = 0.0;
+        if (pl->m_player2) {
+            pl->m_player2->togglePlatformerMode(isPlat);
+            pl->m_player2->m_platformerXVelocity = 0.0;
+            pl->m_player2->m_yVelocity = 0.0;
+        }
         Notification::create(isPlat ? "Modo Plataforma!" : "Modo Classico!", NotificationIcon::Info, 0.8f)->show();
     }
 
