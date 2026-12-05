@@ -107,6 +107,36 @@ protected:
         speedMenu->updateLayout();
         m_mainLayer->addChild(speedMenu);
 
+        auto extraMenu = CCMenu::create();
+        extraMenu->setPosition({winSize.width / 2, 28.f});
+        extraMenu->setContentSize({winSize.width - 30.f, 28.f});
+        extraMenu->setLayout(RowLayout::create()->setGap(6.f)->setAutoScale(true));
+
+        auto normSpr = ButtonSprite::create("Normal", "goldFont.fnt", "GJ_button_01.png", 0.7f);
+        normSpr->setScale(0.55f);
+        auto normBtn = CCMenuItemSpriteExtra::create(normSpr, this, menu_selector(SwitcherPopup::onSelectMini));
+        normBtn->setTag(0);
+
+        auto miniSpr = ButtonSprite::create("Pequeno", "goldFont.fnt", "GJ_button_01.png", 0.7f);
+        miniSpr->setScale(0.55f);
+        auto miniBtn = CCMenuItemSpriteExtra::create(miniSpr, this, menu_selector(SwitcherPopup::onSelectMini));
+        miniBtn->setTag(1);
+
+        auto freeSpr = ButtonSprite::create("Free Mode", "goldFont.fnt", "GJ_button_04.png", 0.7f);
+        freeSpr->setScale(0.55f);
+        auto freeBtn = CCMenuItemSpriteExtra::create(freeSpr, this, menu_selector(SwitcherPopup::onSelectFreeMode));
+
+        auto wavePlatSpr = ButtonSprite::create("Wave+Plat", "goldFont.fnt", "GJ_button_02.png", 0.7f);
+        wavePlatSpr->setScale(0.55f);
+        auto wavePlatBtn = CCMenuItemSpriteExtra::create(wavePlatSpr, this, menu_selector(SwitcherPopup::onSelectWavePlatformer));
+
+        extraMenu->addChild(normBtn);
+        extraMenu->addChild(miniBtn);
+        extraMenu->addChild(freeBtn);
+        extraMenu->addChild(wavePlatBtn);
+        extraMenu->updateLayout();
+        m_mainLayer->addChild(extraMenu);
+
         return true;
     }
 
@@ -145,22 +175,72 @@ protected:
         Notification::create("Gamemode alterado!", NotificationIcon::Success, 0.8f)->show();
     }
 
+
+    void setPlatformerState(PlayLayer* pl, bool enable) {
+        if (!pl) return;
+        pl->m_isPlatformer = enable;
+        if (pl->m_levelSettings) {
+            pl->m_levelSettings->m_platformerMode = enable;
+        }
+        if (pl->m_player1) {
+            pl->m_player1->togglePlatformerMode(enable);
+            pl->m_player1->m_platformerXVelocity = 0.0;
+            pl->m_player1->m_yVelocity = 0.0;
+            pl->m_player1->m_isOnGround = false;
+        }
+        if (pl->m_player2) {
+            pl->m_player2->togglePlatformerMode(enable);
+            pl->m_player2->m_platformerXVelocity = 0.0;
+            pl->m_player2->m_yVelocity = 0.0;
+            pl->m_player2->m_isOnGround = false;
+        }
+        // Tenta tornar visiveis os botoes de plataforma caso existam na UI do PlayLayer
+        if (auto ui = pl->m_uiLayer) {
+            for (int i = 0; i < ui->getChildrenCount(); ++i) {
+                if (auto child = static_cast<CCNode*>(ui->getChildren()->objectAtIndex(i))) {
+                    child->setVisible(true);
+                }
+            }
+        }
+    }
+
+    void onSelectMini(CCObject* sender) {
+        auto pl = PlayLayer::get();
+        if (!pl || !pl->m_player1) return;
+        bool isMini = (sender->getTag() == 1);
+        pl->m_player1->togglePlayerScale(isMini);
+        if (pl->m_player2) pl->m_player2->togglePlayerScale(isMini);
+        Notification::create(isMini ? "Modo Pequeno!" : "Modo Normal!", NotificationIcon::Info, 0.8f)->show();
+    }
+
+    void onSelectFreeMode(CCObject*) {
+        auto pl = PlayLayer::get();
+        if (!pl || !pl->m_player1) return;
+        pl->m_player1->m_yVelocity = 0.0;
+        pl->m_player1->m_isOnGround = false;
+        if (pl->m_player2) {
+            pl->m_player2->m_yVelocity = 0.0;
+            pl->m_player2->m_isOnGround = false;
+        }
+        Notification::create("Free Mode ativado!", NotificationIcon::Success, 0.8f)->show();
+    }
+
+    void onSelectWavePlatformer(CCObject*) {
+        auto pl = PlayLayer::get();
+        if (!pl || !pl->m_player1) return;
+        setPlatformerState(pl, true);
+        applyGamemodeToPlayer(pl->m_player1, 4); // 4 = Wave / Dart
+        if (pl->m_gameState.m_isDualMode && pl->m_player2) {
+            applyGamemodeToPlayer(pl->m_player2, 4);
+        }
+        Notification::create("Wave + Plataforma!", NotificationIcon::Success, 0.8f)->show();
+    }
+
     void onSelectMode(CCObject* sender) {
         auto pl = PlayLayer::get();
         if (!pl || !pl->m_player1) return;
         bool isPlat = (sender->getTag() == 1);
-        pl->m_isPlatformer = isPlat;
-        if (pl->m_levelSettings) {
-            pl->m_levelSettings->m_platformerMode = isPlat;
-        }
-        pl->m_player1->togglePlatformerMode(isPlat);
-        pl->m_player1->m_platformerXVelocity = 0.0;
-        pl->m_player1->m_yVelocity = 0.0;
-        if (pl->m_player2) {
-            pl->m_player2->togglePlatformerMode(isPlat);
-            pl->m_player2->m_platformerXVelocity = 0.0;
-            pl->m_player2->m_yVelocity = 0.0;
-        }
+        setPlatformerState(pl, isPlat);
         Notification::create(isPlat ? "Modo Plataforma!" : "Modo Classico!", NotificationIcon::Info, 0.8f)->show();
     }
 
