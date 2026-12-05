@@ -5,7 +5,7 @@
 using namespace geode::prelude;
 
 // Janela (Popup) com todas as opcoes
-class SwitcherPopup : public geode::Popup<> {
+class SwitcherPopup : public geode::Popup {
 protected:
     bool setup() override {
         this->setTitle("Gamemode Switcher");
@@ -177,7 +177,7 @@ protected:
 public:
     static SwitcherPopup* create() {
         auto ret = new SwitcherPopup();
-        if (ret && ret->initAnchored(380.f, 250.f)) {
+        if (ret && ret->init(380.f, 250.f)) {
             ret->autorelease();
             return ret;
         }
