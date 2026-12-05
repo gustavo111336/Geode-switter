@@ -9,6 +9,8 @@ using namespace geode::prelude;
 #include <Geode/utils/web.hpp>
 #include "levels.hpp"
 
+#include <algorithm>
+#include <cstdlib>
 #include <filesystem>
 #include <set>
 #include <string>
@@ -17,12 +19,17 @@ static bool c_custom = false;
 static std::vector<std::string> c_customBG;
 static std::vector<std::string> g_customBGM;
 
-static std::vector<World> customTM(float width, float height) {
+static std::filesystem::path getCustomMapPath() {
     auto configDir = Mod::get()->getConfigDir(true);
     auto customDir = configDir / "custom";
     (void)geode::utils::file::createDirectoryAll(customDir);
+    return customDir / "map.json";
+}
 
-    auto gg = geode::utils::file::readString(customDir / "map.json");
+static std::vector<World> customTM(float width, float height) {
+    auto mapPath = getCustomMapPath();
+
+    auto gg = geode::utils::file::readString(mapPath);
     if (!gg) {
         c_custom = false;
         c_customBG.clear();
@@ -80,6 +87,40 @@ static std::vector<World> customTM(float width, float height) {
     return worlds;
 }
 
+static void saveWorldsToCustomJson(const std::vector<World>& worlds) {
+    auto arr = matjson::Value::array();
+    for (size_t wi = 0; wi < worlds.size(); ++wi) {
+        const auto& w = worlds[wi];
+        auto lvArr = matjson::Value::array();
+        for (const auto& l : w.levels) {
+            auto lvObj = matjson::makeObject({
+                {"x", static_cast<double>(l.x)},
+                {"y", static_cast<double>(l.y)},
+                {"levelID", l.levelID},
+                {"order", l.order},
+                {"authorName", l.authorName},
+                {"accountID", l.accountID},
+                {"userID", l.userID}
+            });
+            lvArr.push(lvObj);
+        }
+
+        std::string bg = (wi < c_customBG.size()) ? c_customBG[wi] : "";
+        std::string music = (wi < g_customBGM.size()) ? g_customBGM[wi] : "";
+
+        auto wObj = matjson::makeObject({
+            {"title", w.title},
+            {"shortText", w.desc},
+            {"background", bg},
+            {"music", music},
+            {"levels", lvArr}
+        });
+        arr.push(wObj);
+    }
+
+    (void)geode::utils::file::writeString(getCustomMapPath(), arr.dump());
+}
+
 class WorldLvl : public LevelDownloadDelegate {
 public:
     WorldLevel wlvl;
@@ -102,6 +143,95 @@ public:
     }
 };
 static inline WorldLvl s_delegate;
+
+class WorldsLayer;
+
+class LevelIdInputPopup : public geode::Popup {
+public:
+    static LevelIdInputPopup* create(
+        WorldsLayer* owner,
+        bool editExisting,
+        int targetIndex,
+        int initialLevelId,
+        std::function<void(int newLevelId)> onConfirm
+    ) {
+        auto ret = new LevelIdInputPopup();
+        if (ret->initPopup(owner, editExisting, targetIndex, initialLevelId, std::move(onConfirm))) {
+            ret->autorelease();
+            return ret;
+        }
+        delete ret;
+        return nullptr;
+    }
+
+protected:
+    WorldsLayer* m_owner = nullptr;
+    bool m_editExisting = false;
+    int m_targetIndex = 0;
+    TextInput* m_input = nullptr;
+    std::function<void(int)> m_onConfirm;
+
+    bool initPopup(
+        WorldsLayer* owner,
+        bool editExisting,
+        int targetIndex,
+        int initialLevelId,
+        std::function<void(int)> onConfirm
+    ) {
+        if (!Popup::init(280.f, 165.f)) return false;
+
+        m_owner = owner;
+        m_editExisting = editExisting;
+        m_targetIndex = targetIndex;
+        m_onConfirm = std::move(onConfirm);
+
+        this->setTitle(editExisting ? "Editar o level" : "Botar ID do level");
+
+        auto winSize = m_mainLayer->getContentSize();
+
+        auto label = CCLabelBMFont::create(
+            editExisting ? "Novo ID para o level:" : "ID do novo level:",
+            "bigFont.fnt"
+        );
+        label->setScale(0.42f);
+        label->setPosition({winSize.width / 2.f, winSize.height * 0.66f});
+        m_mainLayer->addChild(label);
+
+        m_input = TextInput::create(180.f, "Ex: 123562726");
+        m_input->setCommonFilter(CommonFilter::Int);
+        m_input->setPosition({winSize.width / 2.f, winSize.height * 0.45f});
+        if (initialLevelId > 0) {
+            m_input->setString(std::to_string(initialLevelId));
+        }
+        m_mainLayer->addChild(m_input);
+
+        auto menu = CCMenu::create();
+        menu->setPosition({0.f, 0.f});
+        m_mainLayer->addChild(menu);
+
+        auto okSpr = ButtonSprite::create("Salvar", "goldFont.fnt", "GJ_button_01.png", 0.7f);
+        okSpr->setScale(0.75f);
+        auto okBtn = CCMenuItemSpriteExtra::create(okSpr, this, menu_selector(LevelIdInputPopup::onSave));
+        okBtn->setPosition({winSize.width / 2.f, winSize.height * 0.20f});
+        menu->addChild(okBtn);
+
+        return true;
+    }
+
+    void onSave(CCObject*) {
+        if (!m_input) return;
+        std::string raw = m_input->getString();
+        int lvlId = std::atoi(raw.c_str());
+        if (lvlId <= 0) {
+            Notification::create("Digite um ID valido!", NotificationIcon::Warning, 1.2f)->show();
+            return;
+        }
+        if (m_onConfirm) {
+            m_onConfirm(lvlId);
+        }
+        this->onClose(nullptr);
+    }
+};
 
 class WorldsLayer : public cocos2d::CCLayer {
 public:
@@ -136,6 +266,24 @@ public:
         title->setScale(0.6f);
         this->addChild(title);
 
+        // Setinha em cima para acessar o seu mapa customizado
+        auto topArrowSpr = CCSprite::createWithSpriteFrameName("GJ_arrow_03_001.png");
+        if (!topArrowSpr) {
+            topArrowSpr = CCSprite::createWithSpriteFrameName("GJ_arrow_01_001.png");
+        }
+        if (topArrowSpr) {
+            topArrowSpr->setRotation(90.f);
+            topArrowSpr->setScale(0.75f);
+            auto topArrowBtn = CCMenuItemSpriteExtra::create(
+                topArrowSpr,
+                this,
+                menu_selector(WorldsLayer::onOpenMyCustomMap)
+            );
+            topArrowBtn->setID("my-custom-map-arrow");
+            topArrowBtn->setPosition({win.width - 36.f, win.height - 26.f});
+            menu->addChild(topArrowBtn);
+        }
+
         auto funnytext = CCLabelBMFont::create("", "bigFont.fnt");
         funnytext->setID("funny-text");
         funnytext->setPosition(win.width / 2, win.height / 1.15f);
@@ -167,10 +315,140 @@ public:
         customMapBtn->setID("custom-btn");
         menu->addChild(customMapBtn);
 
+        // Simbolo de "+" embaixo para editar o level ou adicionar outro level por ID
+        auto plusSpr = CCSprite::createWithSpriteFrameName("GJ_plusBtn_001.png");
+        if (!plusSpr) {
+            plusSpr = CCSprite::createWithSpriteFrameName("GJ_plus2Btn_001.png");
+        }
+        if (plusSpr) {
+            plusSpr->setScale(0.85f);
+            auto addBtn = CCMenuItemSpriteExtra::create(plusSpr, this, menu_selector(WorldsLayer::onPlusMenu));
+            addBtn->setID("add-level-btn");
+            addBtn->setPosition({win.width / 2.f, 26.f});
+            menu->addChild(addBtn);
+        }
+
         this->refreshLvls(0);
         this->schedule(schedule_selector(WorldsLayer::refreshLvls), 2.5f);
 
         return true;
+    }
+
+    std::vector<World> ensureCustomMapExists() {
+        auto win = CCDirector::sharedDirector()->getWinSize();
+        auto worlds = customTM(win.width, win.height);
+        if (c_custom && !worlds.empty()) {
+            return worlds;
+        }
+
+        // Cria um novo mapa customizado baseado no mundo atual (ou padrao)
+        size_t srcIdx = (theWorldWeAreIn < worlds.size()) ? theWorldWeAreIn : 0;
+        World baseWorld = worlds[srcIdx];
+        if (baseWorld.title.empty()) {
+            baseWorld.title = "My Custom Map";
+        }
+        if (baseWorld.desc.empty()) {
+            baseWorld.desc = "Custom levels";
+        }
+        if (baseWorld.levels.empty()) {
+            baseWorld.levels.push_back(WorldLevel{
+                123562726,
+                win.width * 0.35f,
+                win.height * 0.55f,
+                1,
+                "Player",
+                0,
+                0
+            });
+        }
+
+        std::vector<World> created = {baseWorld};
+        if (c_customBG.empty()) c_customBG.push_back("");
+        if (g_customBGM.empty()) g_customBGM.push_back("");
+        saveWorldsToCustomJson(created);
+        c_custom = true;
+        return created;
+    }
+
+    void onOpenMyCustomMap(CCObject*) {
+        ensureCustomMapExists();
+        theWorldWeAreIn = 0;
+        this->refreshLvls(0);
+        Notification::create("Seu mapa customizado!", NotificationIcon::Info, 1.0f)->show();
+    }
+
+    void onPlusMenu(CCObject*) {
+        geode::createQuickPopup(
+            "Customizar Levels",
+            "Escolha uma opcao para o mapa:",
+            "Editar o level",
+            "Botar ID outro level",
+            [this](auto, bool editBtn) {
+                auto win = CCDirector::sharedDirector()->getWinSize();
+                auto worlds = ensureCustomMapExists();
+                size_t wIdx = std::min(theWorldWeAreIn, worlds.size() - 1);
+                auto& w = worlds[wIdx];
+
+                if (editBtn) {
+                    int targetIdx = w.levels.empty() ? 0 : static_cast<int>(w.levels.size() - 1);
+                    int currentId = w.levels.empty() ? 123562726 : w.levels[targetIdx].levelID;
+
+                    LevelIdInputPopup::create(
+                        this,
+                        true,
+                        targetIdx,
+                        currentId,
+                        [this, wIdx, targetIdx](int newId) mutable {
+                            auto ws = ensureCustomMapExists();
+                            if (wIdx >= ws.size()) wIdx = 0;
+                            if (ws[wIdx].levels.empty()) {
+                                auto win2 = CCDirector::sharedDirector()->getWinSize();
+                                ws[wIdx].levels.push_back(WorldLevel{
+                                    newId, win2.width * 0.5f, win2.height * 0.5f, 1, "Player", 0, 0
+                                });
+                            } else {
+                                int idx = std::clamp(targetIdx, 0, static_cast<int>(ws[wIdx].levels.size() - 1));
+                                ws[wIdx].levels[idx].levelID = newId;
+                            }
+                            saveWorldsToCustomJson(ws);
+                            theWorldWeAreIn = wIdx;
+                            this->refreshLvls(0);
+                            Notification::create(fmt::format("Level atualizado para ID {}!", newId), NotificationIcon::Success, 1.2f)->show();
+                        }
+                    )->show();
+                } else {
+                    LevelIdInputPopup::create(
+                        this,
+                        false,
+                        -1,
+                        0,
+                        [this, wIdx](int addedId) mutable {
+                            auto ws = ensureCustomMapExists();
+                            if (wIdx >= ws.size()) wIdx = 0;
+                            auto win2 = CCDirector::sharedDirector()->getWinSize();
+                            int nextOrder = static_cast<int>(ws[wIdx].levels.size()) + 1;
+                            float t = static_cast<float>(nextOrder) / 12.f;
+                            float nx = win2.width * (0.20f + 0.60f * ((nextOrder * 0.37f) - std::floor(nextOrder * 0.37f)));
+                            float ny = win2.height * (0.25f + 0.55f * (0.5f + 0.4f * std::sin(t * 6.2831f)));
+
+                            ws[wIdx].levels.push_back(WorldLevel{
+                                addedId,
+                                nx,
+                                ny,
+                                nextOrder,
+                                "Custom",
+                                0,
+                                0
+                            });
+                            saveWorldsToCustomJson(ws);
+                            theWorldWeAreIn = wIdx;
+                            this->refreshLvls(0);
+                            Notification::create(fmt::format("Level ID {} adicionado!", addedId), NotificationIcon::Success, 1.2f)->show();
+                        }
+                    )->show();
+                }
+            }
+        );
     }
 
     void refreshLvls(float) {
@@ -243,7 +521,7 @@ public:
             epicSounds = world.audio;
         }
 
-        if (bgmAudio != epicSounds) {
+        if (!epicSounds.empty() && bgmAudio != epicSounds) {
             bgmAudio = epicSounds;
             FMODAudioEngine::sharedEngine()->playMusic(epicSounds.c_str(), true, 1.0f, 0);
         }
@@ -271,7 +549,7 @@ public:
             const auto& e = lvls[i];
             bool unlocked = unlockAll ||
                 (e.order == 1) ||
-                (lvls.size() >= static_cast<size_t>(e.order) && completed.count(lvls[e.order - 2].levelID) > 0);
+                (lvls.size() >= static_cast<size_t>(e.order) && e.order >= 2 && completed.count(lvls[e.order - 2].levelID) > 0);
 
             if (!unlocked) { uhh = true; }
             if (uhh && !unlockAll) { continue; }
@@ -307,7 +585,7 @@ public:
 
     void onPLUSWORLD(CCObject*) {
         auto win = CCDirector::sharedDirector()->getWinSize();
-        auto worlds = getWorlds(win.width, win.height);
+        auto worlds = customTM(win.width, win.height);
         if (theWorldWeAreIn + 1 >= worlds.size()) return;
 
         if (geode::Mod::get()->getSettingValue<bool>("unlock-all")) {
@@ -370,7 +648,7 @@ public:
     void onWorld(CCObject* sender) {
         int id = static_cast<CCMenuItemSpriteExtra*>(sender)->getTag();
         auto win = CCDirector::sharedDirector()->getWinSize();
-        auto worlds = getWorlds(win.width, win.height);
+        auto worlds = customTM(win.width, win.height);
         for (const auto& w : worlds)
             for (const auto& e : w.levels)
                 if (e.levelID == id) {
