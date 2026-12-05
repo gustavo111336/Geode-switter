@@ -51,16 +51,36 @@ jobs:
       - name: Install Geode SDK
         run: |
           geode sdk install || true
+          # Carrega variaveis que a CLI possa ter escrito em perfis de shell
+          for rc in "$HOME/.bashrc" "$HOME/.profile" "$HOME/.zshrc" "/etc/environment"; do
+            if [ -f "$rc" ]; then
+              LINE=$(grep -E "GEODE_SDK" "$rc" | tail -n 1 || true)
+              if [ -n "$LINE" ]; then
+                echo "Encontrado em $rc: $LINE"
+                eval "$LINE" || true
+              fi
+            fi
+          done
+          if [ -n "${GEODE_SDK:-}" ]; then
+            echo "GEODE_SDK=$GEODE_SDK" >> $GITHUB_ENV
+          fi
 
       - name: Export GEODE_SDK & Install Android64 binaries
         run: |
-          FOUND_SDK=$(find "$HOME" / -maxdepth 4 -name "CMakeLists.txt" -path "*geode*" 2>/dev/null | head -n 1 | xargs dirname 2>/dev/null || true)
-          echo "SDK encontrado em: $FOUND_SDK"
-          if [ -n "$FOUND_SDK" ]; then
-            export GEODE_SDK="$FOUND_SDK"
-            echo "GEODE_SDK=$FOUND_SDK" >> $GITHUB_ENV
-            geode sdk set-path "$FOUND_SDK" || true
+          if [ -z "${GEODE_SDK:-}" ]; then
+            FOUND_SDK=$(find "$HOME" -name "CMakeLists.txt" -path "*geode*" 2>/dev/null | head -n 1 | xargs dirname 2>/dev/null || true)
+            echo "SDK encontrado em HOME: $FOUND_SDK"
+            if [ -n "$FOUND_SDK" ]; then
+              export GEODE_SDK="$FOUND_SDK"
+              echo "GEODE_SDK=$FOUND_SDK" >> $GITHUB_ENV
+            fi
           fi
+
+          if [ -n "${GEODE_SDK:-}" ]; then
+            echo "Usando GEODE_SDK=$GEODE_SDK"
+            geode sdk set-path "$GEODE_SDK" || true
+          fi
+
           geode sdk install-binaries -p android64
 
       - name: Build mod
