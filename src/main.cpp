@@ -178,6 +178,7 @@ public:
     static SwitcherPopup* create() {
         auto ret = new SwitcherPopup();
         if (ret && ret->init(380.f, 250.f)) {
+            ret->setup();
             ret->autorelease();
             return ret;
         }
@@ -191,8 +192,16 @@ class $modify(MyPauseLayer, PauseLayer) {
     void customSetup() {
         PauseLayer::customSetup();
 
-        // Usa sprite nativa de "trocar/atualizar" do proprio GD (parecida com 🔄)
         auto spr = CCSprite::createWithSpriteFrameName("GJ_updateBtn_001.png");
+        if (!spr) {
+            spr = CCSprite::createWithSpriteFrameName("GJ_plusBtn_001.png");
+        }
+        if (!spr) {
+            spr = CCSprite::create("GJ_button_01.png");
+        }
+        if (!spr) {
+            return;
+        }
         spr->setScale(0.75f);
 
         auto btn = CCMenuItemSpriteExtra::create(
@@ -200,19 +209,35 @@ class $modify(MyPauseLayer, PauseLayer) {
             this,
             menu_selector(MyPauseLayer::onOpenSwitcher)
         );
+        if (!btn) {
+            return;
+        }
         btn->setID("gamemode-switcher-btn"_spr);
 
-        // Coloca no menu do canto esquerdo ou direito do PauseLayer
         if (auto leftMenu = this->getChildByID("left-button-menu")) {
             leftMenu->addChild(btn);
             leftMenu->updateLayout();
-        } else if (auto rightMenu = this->getChildByID("right-button-menu")) {
+            return;
+        }
+        if (auto rightMenu = this->getChildByID("right-button-menu")) {
             rightMenu->addChild(btn);
             rightMenu->updateLayout();
+            return;
         }
+
+        auto winSize = CCDirector::sharedDirector()->getWinSize();
+        auto menu = CCMenu::create();
+        menu->setID("gamemode-switcher-menu"_spr);
+        menu->setPosition({winSize.width - 55.f, winSize.height * 0.5f + 60.f});
+        menu->setZOrder(50);
+        btn->setPosition({0.f, 0.f});
+        menu->addChild(btn);
+        this->addChild(menu);
     }
 
     void onOpenSwitcher(CCObject*) {
-        SwitcherPopup::create()->show();
+        if (auto popup = SwitcherPopup::create()) {
+            popup->show();
+        }
     }
 };
