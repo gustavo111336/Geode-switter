@@ -150,6 +150,9 @@ protected:
         if (!pl || !pl->m_player1) return;
         bool isPlat = (sender->getTag() == 1);
         pl->m_isPlatformer = isPlat;
+        if (pl->m_levelSettings) {
+            pl->m_levelSettings->m_platformerMode = isPlat;
+        }
         pl->m_player1->togglePlatformerMode(isPlat);
         pl->m_player1->m_platformerXVelocity = 0.0;
         pl->m_player1->m_yVelocity = 0.0;
