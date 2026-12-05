@@ -17,7 +17,7 @@ jobs:
       - name: Install build tools & Android NDK
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build cmake unzip curl jq file qemu-user-static
+          sudo apt-get install -y ninja-build cmake unzip curl jq file qemu-user-binfmt
           NDK_VERSION="r26d"
           curl -fsSL "https://dl.google.com/android/repository/android-ndk-${NDK_VERSION}-linux.zip" -o ndk.zip
           unzip -q ndk.zip -d $HOME/ndk
@@ -33,7 +33,6 @@ jobs:
           echo "Assets da CLI:"
           echo "$CLI_JSON" | jq -r '.assets[]?.name' || true
 
-          # Tenta pegar linux x86_64/amd64 primeiro; se nao tiver, pega qualquer linux
           CLI_URL=$(echo "$CLI_JSON" | jq -r '.assets[]? | select(.name | test("linux"; "i")) | select(.name | test("x86_64|amd64"; "i")) | .browser_download_url' | head -n 1)
           if [ -z "$CLI_URL" ]; then
             CLI_URL=$(echo "$CLI_JSON" | jq -r '.assets[]? | select(.name | test("linux"; "i")) | .browser_download_url' | head -n 1)
@@ -52,17 +51,21 @@ jobs:
           chmod +x "$CLI_BIN"
           file "$CLI_BIN"
 
-          # Se o binario for ARM e o runner for x86_64, cria wrapper com qemu-x86_64 ou qemu-arm
           RUNNER_ARCH=$(uname -m)
           BIN_ARCH=$(file "$CLI_BIN")
           echo "Runner: $RUNNER_ARCH | Binario: $BIN_ARCH"
 
-          if echo "$BIN_ARCH" | grep -qi "ARM" && [ "$RUNNER_ARCH" = "x86_64" ]; then
-            mv "$CLI_BIN" "${CLI_BIN}.real"
-            printf '#!/usr/bin/env bash\nexec qemu-arm-static "%s.real" "$@"\n' "$CLI_BIN" > "$CLI_BIN"
-            chmod +x "$CLI_BIN"
+          if ! "$CLI_BIN" --version >/dev/null 2>&1; then
+            echo "Binario nao rodou nativamente, tentando wrapper qemu..."
+            QEMU_BIN=$(command -v qemu-arm-static || command -v qemu-arm || command -v qemu-aarch64-static || command -v qemu-aarch64 || true)
+            if [ -n "$QEMU_BIN" ]; then
+              mv "$CLI_BIN" "${CLI_BIN}.real"
+              printf '#!/usr/bin/env bash\nexec "%s" "%s.real" "$@"\n' "$QEMU_BIN" "$CLI_BIN" > "$CLI_BIN"
+              chmod +x "$CLI_BIN"
+            fi
           fi
 
+          "$CLI_BIN" --version
           echo "$(dirname "$CLI_BIN")" >> $GITHUB_PATH
 
           geode sdk install v6.0.0 || true
