@@ -32,7 +32,7 @@ protected:
         for (auto& gm : gamemodes) {
             auto spr = ButtonSprite::create(gm.name, "goldFont.fnt", "GJ_button_01.png", 0.7f);
             spr->setScale(0.55f);
-            auto btn = CCMenuItemSpriteExtra::create(spr, menu_selector(SwitcherPopup::onSelectGamemode));
+            auto btn = CCMenuItemSpriteExtra::create(spr, this, menu_selector(SwitcherPopup::onSelectGamemode));
             btn->setTag(gm.id);
             gmMenu->addChild(btn);
         }
@@ -47,12 +47,12 @@ protected:
 
         auto classicSpr = ButtonSprite::create("Classico", "goldFont.fnt", "GJ_button_04.png", 0.7f);
         classicSpr->setScale(0.6f);
-        auto classicBtn = CCMenuItemSpriteExtra::create(classicSpr, menu_selector(SwitcherPopup::onSelectMode));
+        auto classicBtn = CCMenuItemSpriteExtra::create(classicSpr, this, menu_selector(SwitcherPopup::onSelectMode));
         classicBtn->setTag(0); // false = classico
 
         auto platSpr = ButtonSprite::create("Plataforma", "goldFont.fnt", "GJ_button_04.png", 0.7f);
         platSpr->setScale(0.6f);
-        auto platBtn = CCMenuItemSpriteExtra::create(platSpr, menu_selector(SwitcherPopup::onSelectMode));
+        auto platBtn = CCMenuItemSpriteExtra::create(platSpr, this, menu_selector(SwitcherPopup::onSelectMode));
         platBtn->setTag(1); // true = plataforma
 
         modeMenu->addChild(classicBtn);
@@ -68,12 +68,12 @@ protected:
 
         auto upSpr = ButtonSprite::create("Gravidade: De Pe", "goldFont.fnt", "GJ_button_02.png", 0.7f);
         upSpr->setScale(0.58f);
-        auto upBtn = CCMenuItemSpriteExtra::create(upSpr, menu_selector(SwitcherPopup::onSelectGravity));
+        auto upBtn = CCMenuItemSpriteExtra::create(upSpr, this, menu_selector(SwitcherPopup::onSelectGravity));
         upBtn->setTag(0); // normal
 
         auto downSpr = ButtonSprite::create("Gravidade: Deitada", "goldFont.fnt", "GJ_button_02.png", 0.7f);
         downSpr->setScale(0.58f);
-        auto downBtn = CCMenuItemSpriteExtra::create(downSpr, menu_selector(SwitcherPopup::onSelectGravity));
+        auto downBtn = CCMenuItemSpriteExtra::create(downSpr, this, menu_selector(SwitcherPopup::onSelectGravity));
         downBtn->setTag(1); // invertida
 
         gravMenu->addChild(upBtn);
@@ -100,7 +100,7 @@ protected:
         for (auto& sp : speeds) {
             auto spr = ButtonSprite::create(sp.label, "goldFont.fnt", "GJ_button_05.png", 0.7f);
             spr->setScale(0.6f);
-            auto btn = CCMenuItemSpriteExtra::create(spr, menu_selector(SwitcherPopup::onSelectSpeed));
+            auto btn = CCMenuItemSpriteExtra::create(spr, this, menu_selector(SwitcherPopup::onSelectSpeed));
             btn->setTag(sp.tag);
             speedMenu->addChild(btn);
         }
