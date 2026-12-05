@@ -1,0 +1,27 @@
+name: Build Geode Mod
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Geode
+        uses: geode-sdk/setup-geode@v2
+        with:
+          sdk-version: v6.0.0
+
+      - name: Build Android64
+        run: geode build -p android64
+
+      - name: Upload Mod
+        uses: actions/upload-artifact@v4
+        with:
+          name: gamemode-switcher-android64
+          path: build/*.geode
+
