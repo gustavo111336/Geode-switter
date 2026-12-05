@@ -23,22 +23,17 @@ jobs:
           unzip -q ndk.zip -d $HOME/ndk
           echo "ANDROID_NDK_ROOT=$HOME/ndk/android-ndk-${NDK_VERSION}" >> $GITHUB_ENV
 
-      - name: Setup Geode CLI & SDK v6.0.0
+      - name: Setup Geode CLI & Profile
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p $HOME/geode-cli $HOME/geode-sdk
 
           CLI_JSON=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/geode-sdk/cli/releases/latest" || true)
-          echo "Assets da CLI:"
-          echo "$CLI_JSON" | jq -r '.assets[]?.name' || true
-
-          # Pega o linux x86_64 evitando linux-arm
           CLI_URL=$(echo "$CLI_JSON" | jq -r '.assets[]? | select(.name | test("linux"; "i")) | select(.name | test("arm|aarch64"; "i") | not) | .browser_download_url' | head -n 1)
 
           echo "Baixando CLI de: $CLI_URL"
           curl -fsSL "$CLI_URL" -o cli_pkg
-          file cli_pkg
           if file cli_pkg | grep -qi "gzip"; then
             tar -xzf cli_pkg -C $HOME/geode-cli
           else
@@ -47,29 +42,18 @@ jobs:
 
           CLI_BIN=$(find $HOME/geode-cli -type f -name "geode" | head -n 1)
           chmod +x "$CLI_BIN"
-          file "$CLI_BIN"
           "$CLI_BIN" --version
           echo "$(dirname "$CLI_BIN")" >> $GITHUB_PATH
+          export PATH="$(dirname "$CLI_BIN"):$PATH"
 
+          # Cria perfil inicial da CLI sem travar em prompt interativo
+          yes "" | geode config setup || true
+          geode config set sdk-path "$HOME/geode-sdk" || true
+
+      - name: Install Geode SDK v6.0.0 & Android64 binaries
+        run: |
           geode sdk install v6.0.0 || true
-          SDK_DIR=$(find $HOME /root / -maxdepth 4 -name "CMakeLists.txt" -path "*geode*" 2>/dev/null | head -n 1 | xargs dirname 2>/dev/null || true)
-
-          if [ -z "$SDK_DIR" ]; then
-            SDK_JSON=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/geode-sdk/geode/releases/tags/v6.0.0" || true)
-            echo "Assets do v6.0.0:"
-            echo "$SDK_JSON" | jq -r '.assets[]?.name' || true
-            SDK_URL=$(echo "$SDK_JSON" | jq -r '.assets[]? | select(.name | endswith(".zip")) | .browser_download_url' | head -n 1)
-
-            curl -fsSL "$SDK_URL" -o sdk_pkg
-            unzip -q sdk_pkg -d $HOME/geode-sdk
-            SDK_DIR=$(find $HOME/geode-sdk -maxdepth 2 -name "CMakeLists.txt" -exec dirname {} \; | head -n 1)
-          fi
-
-          echo "SDK em: $SDK_DIR"
-          echo "GEODE_SDK=$SDK_DIR" >> $GITHUB_ENV
-
-      - name: Install Android64 binaries
-        run: geode sdk install-binaries -p android64
+          geode sdk install-binaries -p android64
 
       - name: Build mod
         run: geode build -p android64
