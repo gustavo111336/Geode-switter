@@ -152,6 +152,7 @@ protected:
         p->toggleSwingMode(false, false);
 
         p->m_yVelocity = 0.0;
+        p->m_isOnGround = false;
         switch (id) {
             case 1: p->toggleFlyMode(true, false); break;
             case 2: p->toggleRollMode(true, false); break;
@@ -194,12 +195,6 @@ protected:
             pl->m_player2->m_yVelocity = 0.0;
             pl->m_player2->m_isOnGround = false;
         }
-        // Tenta tornar visiveis os botoes de plataforma caso existam na UI do PlayLayer
-        if (auto ui = pl->m_uiLayer) {
-            for (int i = 0; i < ui->getChildrenCount(); ++i) {
-                if (auto child = static_cast<CCNode*>(ui->getChildren()->objectAtIndex(i))) {
-                    child->setVisible(true);
-                }
             }
         }
     }
