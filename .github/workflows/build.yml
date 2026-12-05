@@ -14,80 +14,14 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Install build tools & Android NDK
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ninja-build cmake unzip curl jq file coreutils
-          NDK_VERSION="r26d"
-          curl -fsSL "https://dl.google.com/android/repository/android-ndk-${NDK_VERSION}-linux.zip" -o ndk.zip
-          unzip -q ndk.zip -d $HOME/ndk
-          echo "ANDROID_NDK_ROOT=$HOME/ndk/android-ndk-${NDK_VERSION}" >> $GITHUB_ENV
-
-      - name: Setup Geode CLI & Profile
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          mkdir -p $HOME/geode-cli $HOME/geode-sdk
-
-          CLI_JSON=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/geode-sdk/cli/releases/latest" || true)
-          CLI_URL=$(echo "$CLI_JSON" | jq -r '.assets[]? | select(.name | test("linux"; "i")) | select(.name | test("arm|aarch64"; "i") | not) | .browser_download_url' | head -n 1)
-
-          echo "Baixando CLI de: $CLI_URL"
-          curl -fsSL "$CLI_URL" -o cli_pkg
-          if file cli_pkg | grep -qi "gzip"; then
-            tar -xzf cli_pkg -C $HOME/geode-cli
-          else
-            unzip -q cli_pkg -d $HOME/geode-cli
-          fi
-
-          CLI_BIN=$(find $HOME/geode-cli -type f -name "geode" | head -n 1)
-          chmod +x "$CLI_BIN"
-          "$CLI_BIN" --version
-          echo "$(dirname "$CLI_BIN")" >> $GITHUB_PATH
-          export PATH="$(dirname "$CLI_BIN"):$PATH"
-
-          printf "1\ndefault\n%s\n%s\ny\nn\n" "$HOME/geode-sdk" "$HOME/ndk/android-ndk-r26d" | timeout 15 geode config setup || true
-
-      - name: Install Geode SDK
-        run: |
-          geode sdk install || true
-          # Carrega variaveis que a CLI possa ter escrito em perfis de shell
-          for rc in "$HOME/.bashrc" "$HOME/.profile" "$HOME/.zshrc" "/etc/environment"; do
-            if [ -f "$rc" ]; then
-              LINE=$(grep -E "GEODE_SDK" "$rc" | tail -n 1 || true)
-              if [ -n "$LINE" ]; then
-                echo "Encontrado em $rc: $LINE"
-                eval "$LINE" || true
-              fi
-            fi
-          done
-          if [ -n "${GEODE_SDK:-}" ]; then
-            echo "GEODE_SDK=$GEODE_SDK" >> $GITHUB_ENV
-          fi
-
-      - name: Export GEODE_SDK & Install Android64 binaries
-        run: |
-          if [ -z "${GEODE_SDK:-}" ]; then
-            FOUND_SDK=$(find "$HOME" -name "CMakeLists.txt" -path "*geode*" 2>/dev/null | head -n 1 | xargs dirname 2>/dev/null || true)
-            echo "SDK encontrado em HOME: $FOUND_SDK"
-            if [ -n "$FOUND_SDK" ]; then
-              export GEODE_SDK="$FOUND_SDK"
-              echo "GEODE_SDK=$FOUND_SDK" >> $GITHUB_ENV
-            fi
-          fi
-
-          if [ -n "${GEODE_SDK:-}" ]; then
-            echo "Usando GEODE_SDK=$GEODE_SDK"
-            geode sdk set-path "$GEODE_SDK" || true
-          fi
-
-          geode sdk install-binaries -p android64
-
-      - name: Build mod
-        run: geode build -p android64
+      - name: Build Geode Mod for Android64
+        id: build
+        uses: geode-sdk/build-geode-mod@main
+        with:
+          target: Android64
 
       - name: Upload .geode artifact
         uses: actions/upload-artifact@v4
         with:
           name: gamemode-switcher-android64
-          path: build/*.geode
+          path: ${{ steps.build.outputs.build-output }}
