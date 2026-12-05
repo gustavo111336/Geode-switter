@@ -38,15 +38,48 @@ static bool isSpikeOrHazard(GameObject* obj) {
     }
 }
 
+struct LearnedSpot {
+    float x = 0.f;
+    float offset = 0.f;
+    int fails = 0;
+    bool passedOnce = false;
+};
+
 class $modify(AutoPassPlayLayer, PlayLayer) {
     struct Fields {
         bool m_holding = false;
         float m_holdTimer = 0.f;
         float m_cooldown = 0.f;
         bool m_recordedDeath = false;
-        std::vector<float> m_failedXs;
-        unsigned int m_attemptCounter = 0;
+        float m_activeSpotX = -10000.f;
+        float m_activeSpotOffset = 0.f;
+        bool m_activeSpotTriggered = false;
+        std::vector<LearnedSpot> m_spots;
     };
+
+    LearnedSpot* findOrCreateSpot(float x, bool createIfMissing) {
+        for (auto& s : m_fields->m_spots) {
+            if (std::abs(s.x - x) < 75.f) {
+                return &s;
+            }
+        }
+        if (!createIfMissing) return nullptr;
+        m_fields->m_spots.push_back(LearnedSpot{x, 0.f, 0, false});
+        return &m_fields->m_spots.back();
+    }
+
+    void commitActiveSpotIfPassed() {
+        if (m_fields->m_activeSpotTriggered && m_fields->m_activeSpotX > -9000.f) {
+            auto* spot = findOrCreateSpot(m_fields->m_activeSpotX, true);
+            if (spot) {
+                spot->offset = m_fields->m_activeSpotOffset;
+                spot->passedOnce = true;
+            }
+        }
+        m_fields->m_activeSpotTriggered = false;
+        m_fields->m_activeSpotX = -10000.f;
+        m_fields->m_activeSpotOffset = 0.f;
+    }
 
     void setBotHold(bool hold) {
         if (m_fields->m_holding == hold) return;
@@ -60,7 +93,9 @@ class $modify(AutoPassPlayLayer, PlayLayer) {
         m_fields->m_holdTimer = 0.f;
         m_fields->m_cooldown = 0.f;
         m_fields->m_recordedDeath = false;
-        ++m_fields->m_attemptCounter;
+        m_fields->m_activeSpotTriggered = false;
+        m_fields->m_activeSpotX = -10000.f;
+        m_fields->m_activeSpotOffset = 0.f;
         this->handleButton(false, 1, true);
     }
 
@@ -80,7 +115,18 @@ class $modify(AutoPassPlayLayer, PlayLayer) {
             }
             if (!m_fields->m_recordedDeath) {
                 m_fields->m_recordedDeath = true;
-                m_fields->m_failedXs.push_back(m_player1->getPositionX());
+                float deathX = m_fields->m_activeSpotTriggered && m_fields->m_activeSpotX > -9000.f
+                    ? m_fields->m_activeSpotX
+                    : m_player1->getPositionX();
+
+                auto* spot = findOrCreateSpot(deathX, true);
+                if (spot) {
+                    spot->fails += 1;
+                    spot->passedOnce = false;
+                    // Alterna offsets deterministicos sem esquecer trechos ja passados
+                    const float candidates[4] = {-24.f, 18.f, -42.f, 32.f};
+                    spot->offset = candidates[spot->fails % 4];
+                }
             }
             return;
         }
@@ -98,19 +144,9 @@ class $modify(AutoPassPlayLayer, PlayLayer) {
 
         auto pPos = m_player1->getPosition();
 
-        // Verifica se ha historico de morte proximo daqui para variar o timing
-        float xAdjust = 0.f;
-        int nearDeaths = 0;
-        for (float fx : m_fields->m_failedXs) {
-            if (std::abs(fx - pPos.x) < 140.f) {
-                ++nearDeaths;
-            }
-        }
-        if (nearDeaths > 0) {
-            int pattern = (nearDeaths + static_cast<int>(m_fields->m_attemptCounter)) % 4;
-            if (pattern == 1) xAdjust = -22.f;      // pula mais cedo
-            else if (pattern == 2) xAdjust = 18.f; // espera um pouco mais
-            else if (pattern == 3) xAdjust = -35.f;
+        // Se ja passamos alem do obstaculo ativo com seguranca, salva esse acerto!
+        if (m_fields->m_activeSpotTriggered && pPos.x > m_fields->m_activeSpotX + 36.f) {
+            commitActiveSpotIfPassed();
         }
 
         float speedMult = 1.0f;
@@ -118,29 +154,38 @@ class $modify(AutoPassPlayLayer, PlayLayer) {
             speedMult = std::clamp(m_player1->m_playerSpeed, 0.7f, 2.2f);
         }
 
-        float lookahead = 105.f * speedMult + xAdjust;
-        lookahead = std::clamp(lookahead, 55.f, 210.f);
-
+        float baseLookahead = 105.f * speedMult;
         bool dangerAhead = false;
         bool hazardBelow = false;
         bool hazardAbove = false;
         bool orbAhead = false;
-        float nearestHazardDx = lookahead;
+        float nearestHazardDx = baseLookahead;
+        float nearestHazardX = 0.f;
 
         if (m_objects) {
             for (int i = 0; i < m_objects->count(); ++i) {
                 auto obj = static_cast<GameObject*>(m_objects->objectAtIndex(i));
                 if (!obj || obj->m_isGroupDisabled) continue;
 
-                float dx = obj->getPositionX() - pPos.x;
-                if (dx < -15.f || dx > lookahead + 30.f) continue;
+                float objX = obj->getPositionX();
+                float dx = objX - pPos.x;
+                if (dx < -15.f || dx > baseLookahead + 60.f) continue;
 
                 float dy = obj->getPositionY() - pPos.y;
 
                 if (isSpikeOrHazard(obj)) {
-                    if (dx > 0.f && dx < lookahead && std::abs(dy) < 48.f) {
-                        dangerAhead = true;
-                        nearestHazardDx = std::min(nearestHazardDx, dx);
+                    float spotOffset = 0.f;
+                    if (auto* known = findOrCreateSpot(objX, false)) {
+                        spotOffset = known->offset;
+                    }
+                    float effLookahead = std::clamp(baseLookahead + spotOffset, 55.f, 220.f);
+
+                    if (dx > 0.f && dx < effLookahead && std::abs(dy) < 48.f) {
+                        if (!dangerAhead || dx < nearestHazardDx) {
+                            dangerAhead = true;
+                            nearestHazardDx = dx;
+                            nearestHazardX = objX;
+                        }
                     }
                     if (dy < 0.f && dy > -75.f && dx > -10.f && dx < 95.f * speedMult) {
                         hazardBelow = true;
@@ -166,12 +211,24 @@ class $modify(AutoPassPlayLayer, PlayLayer) {
             }
         }
 
+        float activeOffset = 0.f;
+        if (dangerAhead) {
+            if (auto* known = findOrCreateSpot(nearestHazardX, false)) {
+                activeOffset = known->offset;
+            }
+        }
+
         if (m_player1->m_isShip || m_player1->m_isBird) {
             if (hazardAbove && !hazardBelow) {
                 setBotHold(false);
             } else if (hazardBelow || (pPos.y < 135.f && !hazardAbove)) {
                 setBotHold(true);
-                m_fields->m_holdTimer = 0.06f + (nearDeaths % 3) * 0.02f;
+                m_fields->m_holdTimer = 0.06f;
+                if (hazardBelow) {
+                    m_fields->m_activeSpotTriggered = true;
+                    m_fields->m_activeSpotX = pPos.x;
+                    m_fields->m_activeSpotOffset = activeOffset;
+                }
             } else if (pPos.y > 255.f) {
                 setBotHold(false);
             }
@@ -180,7 +237,7 @@ class $modify(AutoPassPlayLayer, PlayLayer) {
                 setBotHold(false);
             } else if (hazardBelow || (pPos.y < 135.f && !hazardAbove)) {
                 setBotHold(true);
-                m_fields->m_holdTimer = 0.05f + (nearDeaths % 3) * 0.015f;
+                m_fields->m_holdTimer = 0.05f;
             } else if (pPos.y > 245.f) {
                 setBotHold(false);
             }
@@ -189,19 +246,25 @@ class $modify(AutoPassPlayLayer, PlayLayer) {
                 setBotHold(true);
                 m_fields->m_holdTimer = 0.05f;
                 m_fields->m_cooldown = 0.14f;
+                m_fields->m_activeSpotTriggered = true;
+                m_fields->m_activeSpotX = nearestHazardX > 0.f ? nearestHazardX : pPos.x;
+                m_fields->m_activeSpotOffset = activeOffset;
             }
         } else {
-            // Cube, Ball, Robot, Spider
             if (orbAhead && m_fields->m_cooldown <= 0.f) {
                 setBotHold(true);
                 m_fields->m_holdTimer = 0.06f;
                 m_fields->m_cooldown = 0.10f;
             } else if (dangerAhead && m_player1->m_isOnGround && m_fields->m_cooldown <= 0.f) {
-                float distRatio = std::clamp(nearestHazardDx / std::max(lookahead, 1.f), 0.2f, 1.0f);
+                float effLookahead = std::clamp(baseLookahead + activeOffset, 55.f, 220.f);
+                float distRatio = std::clamp(nearestHazardDx / std::max(effLookahead, 1.f), 0.2f, 1.0f);
                 float baseHold = m_player1->m_isRobot ? (0.12f + 0.10f * distRatio) : (0.04f + 0.05f * distRatio);
                 setBotHold(true);
                 m_fields->m_holdTimer = baseHold;
                 m_fields->m_cooldown = 0.12f;
+                m_fields->m_activeSpotTriggered = true;
+                m_fields->m_activeSpotX = nearestHazardX;
+                m_fields->m_activeSpotOffset = activeOffset;
             }
         }
     }
