@@ -52,14 +52,11 @@ static HitboxKind classifyObjectHitbox(GameObject* obj) {
 
     int id = obj->m_objectID;
     switch (id) {
-        // Espinhos e hazards comuns
         case 8: case 9: case 10: case 39: case 103: case 104: case 105:
         case 243: case 667: case 744: case 1520: case 1715:
             return HitboxKind::RedDanger;
-        // Orbs comuns
         case 36: case 84: case 141: case 1022: case 1333: case 1704:
             return HitboxKind::GreenOrb;
-        // Blocos solidos comuns (torres, pisos, degraus)
         case 1: case 2: case 3: case 4: case 5: case 6: case 7:
             return HitboxKind::BlueBlock;
         default:
@@ -78,7 +75,7 @@ class $modify(AutoPassPlayLayer, PlayLayer) {
     struct Fields {
         bool m_holding = false;
         float m_holdTimer = 0.f;
-        float m_cooldown = 0.f;
+        float m_rejumpGapTimer = 0.f;
         bool m_recordedDeath = false;
         float m_activeSpotX = -10000.f;
         float m_activeSpotOffset = 0.f;
@@ -110,26 +107,28 @@ class $modify(AutoPassPlayLayer, PlayLayer) {
         m_fields->m_activeSpotOffset = 0.f;
     }
 
-    void setBotHold(bool hold) {
-        if (m_fields->m_holding == hold) return;
-        m_fields->m_holding = hold;
-        this->handleButton(hold, 1, true);
+    void releaseNow() {
+        if (m_fields->m_holding) {
+            m_fields->m_holding = false;
+            this->handleButton(false, 1, true);
+        }
+        m_fields->m_holdTimer = 0.f;
     }
 
-    // Dispara um toque curto e permite cliques seguidos sem travar o estado
-    void triggerRapidClick(float holdDuration, float cooldownDuration) {
-        this->handleButton(false, 1, true);
-        this->handleButton(true, 1, true);
-        m_fields->m_holding = true;
-        m_fields->m_holdTimer = holdDuration;
-        m_fields->m_cooldown = cooldownDuration;
+    // Segura o botao pressionado continuamente pelo tempo indicado sem cortar no meio
+    void holdFor(float duration) {
+        if (!m_fields->m_holding) {
+            m_fields->m_holding = true;
+            this->handleButton(true, 1, true);
+        }
+        m_fields->m_holdTimer = std::max(m_fields->m_holdTimer, duration);
     }
 
     void resetLevel() {
         PlayLayer::resetLevel();
         m_fields->m_holding = false;
         m_fields->m_holdTimer = 0.f;
-        m_fields->m_cooldown = 0.f;
+        m_fields->m_rejumpGapTimer = 0.f;
         m_fields->m_recordedDeath = false;
         m_fields->m_activeSpotTriggered = false;
         m_fields->m_activeSpotX = -10000.f;
@@ -141,16 +140,12 @@ class $modify(AutoPassPlayLayer, PlayLayer) {
         PlayLayer::postUpdate(dt);
 
         if (!g_autoPassEnabled || !m_player1 || m_hasCompletedLevel) {
-            if (m_fields->m_holding) {
-                setBotHold(false);
-            }
+            releaseNow();
             return;
         }
 
         if (m_player1->m_isDead) {
-            if (m_fields->m_holding) {
-                setBotHold(false);
-            }
+            releaseNow();
             if (!m_fields->m_recordedDeath) {
                 m_fields->m_recordedDeath = true;
                 float deathX = m_fields->m_activeSpotTriggered && m_fields->m_activeSpotX > -9000.f
@@ -168,14 +163,19 @@ class $modify(AutoPassPlayLayer, PlayLayer) {
             return;
         }
 
-        if (m_fields->m_cooldown > 0.f) {
-            m_fields->m_cooldown -= dt;
+        if (m_fields->m_rejumpGapTimer > 0.f) {
+            m_fields->m_rejumpGapTimer -= dt;
         }
 
         if (m_fields->m_holdTimer > 0.f) {
             m_fields->m_holdTimer -= dt;
             if (m_fields->m_holdTimer <= 0.f) {
-                setBotHold(false);
+                if (m_fields->m_holding) {
+                    m_fields->m_holding = false;
+                    this->handleButton(false, 1, true);
+                    // Pequena janela para permitir novo clique/segurar em torres sem travar
+                    m_fields->m_rejumpGapTimer = 0.025f;
+                }
             }
         }
 
@@ -192,15 +192,15 @@ class $modify(AutoPassPlayLayer, PlayLayer) {
 
         float baseLookahead = 105.f * speedMult;
 
-        bool redAhead = false;       // Vermelho = perigo
+        bool redAheadLowOrLevel = false; // Perigo a frente / embaixo que exige pular/desviar
+        bool redDirectlyAbove = false;   // Perigo em cima (nao pular para nao bater nele!)
         bool redBelow = false;
-        bool redAbove = false;
-        bool blueTowerAhead = false; // Azul = bloco / torre para subir
-        bool greenOrbAhead = false;  // Verde = orb
+        bool blueTowerAhead = false;     // Torre / degraus de blocos azuis a frente
+        bool greenOrbAhead = false;      // Orb verde
 
         float nearestRedDx = baseLookahead;
         float nearestRedX = 0.f;
-        int blueBlocksInColumn = 0;
+        int blueBlocksAhead = 0;
 
         if (m_objects) {
             for (int i = 0; i < m_objects->count(); ++i) {
@@ -215,29 +215,29 @@ class $modify(AutoPassPlayLayer, PlayLayer) {
                 HitboxKind kind = classifyObjectHitbox(obj);
 
                 if (kind == HitboxKind::RedDanger) {
+                    if (dy > 18.f && dy < 85.f && dx > -12.f && dx < 80.f * speedMult) {
+                        redDirectlyAbove = true;
+                    }
+
                     float spotOffset = 0.f;
                     if (auto* known = findOrCreateSpot(objX, false)) {
                         spotOffset = known->offset;
                     }
                     float effLookahead = std::clamp(baseLookahead + spotOffset, 55.f, 220.f);
 
-                    if (dx > 0.f && dx < effLookahead && std::abs(dy) < 48.f) {
-                        if (!redAhead || dx < nearestRedDx) {
-                            redAhead = true;
+                    if (dx > 0.f && dx < effLookahead && dy <= 22.f && dy > -55.f) {
+                        if (!redAheadLowOrLevel || dx < nearestRedDx) {
+                            redAheadLowOrLevel = true;
                             nearestRedDx = dx;
                             nearestRedX = objX;
                         }
                     }
-                    if (dy < 0.f && dy > -75.f && dx > -10.f && dx < 95.f * speedMult) {
+                    if (dy <= 0.f && dy > -75.f && dx > -12.f && dx < 95.f * speedMult) {
                         redBelow = true;
                     }
-                    if (dy > 0.f && dy < 75.f && dx > -10.f && dx < 95.f * speedMult) {
-                        redAbove = true;
-                    }
                 } else if (kind == HitboxKind::BlueBlock) {
-                    // Detecta blocos solidos (torres/escadas) logo a frente acima do pe do player
-                    if (dx > -6.f && dx < 72.f * speedMult && dy > -12.f && dy < 140.f) {
-                        ++blueBlocksInColumn;
+                    if (dx > -4.f && dx < 68.f * speedMult && dy > -10.f && dy < 150.f) {
+                        ++blueBlocksAhead;
                     }
                 } else if (kind == HitboxKind::GreenOrb) {
                     if (dx > -8.f && dx < 62.f * speedMult && std::abs(dy) < 52.f) {
@@ -247,68 +247,70 @@ class $modify(AutoPassPlayLayer, PlayLayer) {
             }
         }
 
-        if (blueBlocksInColumn >= 1) {
+        if (blueBlocksAhead >= 1) {
             blueTowerAhead = true;
         }
 
         float activeOffset = 0.f;
-        if (redAhead) {
+        if (redAheadLowOrLevel) {
             if (auto* known = findOrCreateSpot(nearestRedX, false)) {
                 activeOffset = known->offset;
             }
         }
 
+        // Se ha perigo logo em cima, solta/evita subir para nao bater nele
+        if (redDirectlyAbove && !redBelow && !blueTowerAhead) {
+            releaseNow();
+            return;
+        }
+
         if (m_player1->m_isShip || m_player1->m_isBird) {
-            if (redAbove && !redBelow) {
-                setBotHold(false);
-            } else if (redBelow || blueTowerAhead || (pPos.y < 135.f && !redAbove)) {
-                triggerRapidClick(0.055f, 0.045f);
+            if (redDirectlyAbove && !redBelow) {
+                releaseNow();
+            } else if (redBelow || blueTowerAhead || pPos.y < 135.f) {
+                holdFor(0.14f);
                 if (redBelow) {
                     m_fields->m_activeSpotTriggered = true;
                     m_fields->m_activeSpotX = pPos.x;
                     m_fields->m_activeSpotOffset = activeOffset;
                 }
-            } else if (pPos.y > 255.f) {
-                setBotHold(false);
+            } else if (pPos.y > 255.f && !m_fields->m_holding) {
+                releaseNow();
             }
         } else if (m_player1->m_isDart) {
-            if (redAbove && !redBelow) {
-                setBotHold(false);
-            } else if (redBelow || (pPos.y < 135.f && !redAbove)) {
-                triggerRapidClick(0.045f, 0.035f);
-            } else if (pPos.y > 245.f) {
-                setBotHold(false);
+            if (redDirectlyAbove && !redBelow) {
+                releaseNow();
+            } else if (redBelow || pPos.y < 135.f) {
+                holdFor(0.12f);
+            } else if (pPos.y > 245.f && !m_fields->m_holding) {
+                releaseNow();
             }
         } else if (m_player1->m_isSwing) {
-            if ((redAhead || redBelow || blueTowerAhead) && m_fields->m_cooldown <= 0.f) {
-                triggerRapidClick(0.045f, 0.07f);
+            if ((redAheadLowOrLevel || redBelow || blueTowerAhead) && m_fields->m_rejumpGapTimer <= 0.f) {
+                holdFor(0.12f);
                 m_fields->m_activeSpotTriggered = true;
                 m_fields->m_activeSpotX = nearestRedX > 0.f ? nearestRedX : pPos.x;
                 m_fields->m_activeSpotOffset = activeOffset;
             }
         } else {
-            // Cube, Ball, Robot, Spider:
-            // Verde (Orb): aciona clique rapido mesmo no ar
-            if (greenOrbAhead && m_fields->m_cooldown <= 0.f) {
-                triggerRapidClick(0.05f, 0.05f);
-            }
-            // Azul (Torre/Bloco) ou Vermelho (Perigo): cliques seguidos curtos para escalar torres e desviar
-            else if ((blueTowerAhead || redAhead) && (m_player1->m_isOnGround || blueTowerAhead) && m_fields->m_cooldown <= 0.f) {
+            // Cube, Ball, Robot, Spider
+            if (greenOrbAhead && m_fields->m_rejumpGapTimer <= 0.f) {
+                holdFor(0.11f);
+            } else if (blueTowerAhead && !redDirectlyAbove && m_fields->m_rejumpGapTimer <= 0.f) {
+                // Permite pular em torres varias vezes seguidas sem travar no 2o degrau
+                float holdDur = m_player1->m_isRobot ? 0.22f : 0.10f;
+                holdFor(holdDur);
+            } else if (redAheadLowOrLevel && !redDirectlyAbove && m_fields->m_rejumpGapTimer <= 0.f) {
                 float effLookahead = std::clamp(baseLookahead + activeOffset, 55.f, 220.f);
-                float distRatio = std::clamp(nearestRedDx / std::max(effLookahead, 1.f), 0.2f, 1.0f);
-                float baseHold = m_player1->m_isRobot
-                    ? (0.09f + 0.07f * distRatio)
-                    : (0.035f + 0.035f * distRatio);
-                // Cooldown curto permite cliques seguidos em torres e sequencias
-                float nextCooldown = blueTowerAhead ? 0.045f : 0.075f;
+                float distRatio = std::clamp(nearestRedDx / std::max(effLookahead, 1.f), 0.25f, 1.0f);
+                float holdDur = m_player1->m_isRobot
+                    ? (0.18f + 0.14f * distRatio)
+                    : (0.09f + 0.08f * distRatio);
 
-                triggerRapidClick(baseHold, nextCooldown);
-
-                if (redAhead) {
-                    m_fields->m_activeSpotTriggered = true;
-                    m_fields->m_activeSpotX = nearestRedX;
-                    m_fields->m_activeSpotOffset = activeOffset;
-                }
+                holdFor(holdDur);
+                m_fields->m_activeSpotTriggered = true;
+                m_fields->m_activeSpotX = nearestRedX;
+                m_fields->m_activeSpotOffset = activeOffset;
             }
         }
     }
