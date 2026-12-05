@@ -1,25 +1,52 @@
-name: Build Geode Mod
+name: Build Geode Mod (Android64)
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, master ]
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Geode
-        uses: geode-sdk/setup-geode@v2
+      - name: Checkout repository
+        uses: actions/checkout@v4
         with:
-          sdk-version: v6.0.0
+          submodules: recursive
 
-      - name: Build Android64
+      - name: Install build tools & Android NDK
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build cmake unzip curl jq
+          NDK_VERSION="r26d"
+          curl -sSL "https://dl.google.com/android/repository/android-ndk-${NDK_VERSION}-linux.zip" -o ndk.zip
+          unzip -q ndk.zip -d $HOME/ndk
+          echo "ANDROID_NDK_ROOT=$HOME/ndk/android-ndk-${NDK_VERSION}" >> $GITHUB_ENV
+
+      - name: Setup Geode CLI & SDK v6.0.0
+        run: |
+          mkdir -p $HOME/geode-cli $HOME/geode-sdk
+          CLI_URL=$(curl -s https://api.github.com/repos/geode-sdk/cli/releases/latest | jq -r '.assets[] | select(.name | test("linux.*x86_64|ubuntu|x64")) | .browser_download_url' | head -n 1)
+          curl -sSL "$CLI_URL" -o cli.tar.gz || curl -sSL "$CLI_URL" -o cli.zip
+          if [ -f cli.tar.gz ]; then tar -xzf cli.tar.gz -C $HOME/geode-cli; fi
+          if [ -f cli.zip ]; then unzip -q cli.zip -d $HOME/geode-cli; fi
+          chmod +x $HOME/geode-cli/geode || find $HOME/geode-cli -type f -name "geode" -exec chmod +x {} +
+          GEODE_BIN_DIR=$(find $HOME/geode-cli -type f -name "geode" -exec dirname {} \; | head -n 1)
+          echo "$GEODE_BIN_DIR" >> $GITHUB_PATH
+
+          SDK_URL=$(curl -s https://api.github.com/repos/geode-sdk/geode/releases/tags/v6.0.0 | jq -r '.assets[] | select(.name | test("sdk|windows|linux|cross")) | .browser_download_url' | head -n 1)
+          curl -sSL "$SDK_URL" -o sdk.zip
+          unzip -q sdk.zip -d $HOME/geode-sdk
+          SDK_DIR=$(find $HOME/geode-sdk -maxdepth 2 -name "CMakeLists.txt" -exec dirname {} \; | head -n 1)
+          echo "GEODE_SDK=$SDK_DIR" >> $GITHUB_ENV
+
+      - name: Install Android64 binaries
+        run: geode sdk install-binaries -p android64
+
+      - name: Build mod
         run: geode build -p android64
 
-      - name: Upload Mod
+      - name: Upload .geode artifact
         uses: actions/upload-artifact@v4
         with:
           name: gamemode-switcher-android64
