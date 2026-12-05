@@ -14,11 +14,6 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Inspect Popup header in Geode SDK
-        run: |
-          find "$HOME" / -name "*Popup*.hpp" 2>/dev/null | head -n 30 || true
-          grep -rn "struct Popup\|class Popup\|template.*Popup" "$HOME" / 2>/dev/null | head -n 30 || true
-
       - name: Build Geode Mod for Android64
         id: build
         uses: geode-sdk/build-geode-mod@main
