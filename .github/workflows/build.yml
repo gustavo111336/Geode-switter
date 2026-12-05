@@ -1,4 +1,3 @@
-
 name: Build Geode Mod (Android64)
 
 on:
@@ -31,11 +30,9 @@ jobs:
           mkdir -p $HOME/geode-cli $HOME/geode-sdk
 
           CLI_JSON=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/geode-sdk/cli/releases/latest" || true)
-          CLI_URL=$(echo "$CLI_JSON" | jq -r '.assets[]? | select(.name | test("linux"; "i")) | .browser_download_url' | head -n 1)
-
+          CLI_URL=$(echo "$CLI_JSON" | jq -r '.assets[]? | select(.name | test("linux.*x86_64|linux_x86_64|ubuntu.*x86_64"; "i")) | .browser_download_url' | head -n 1)
           if [ -z "$CLI_URL" ]; then
-            echo "Fallback na URL direta da Geode CLI..."
-            CLI_URL="https://github.com/geode-sdk/cli/releases/latest/download/geode-cli-linux-x86_64.zip"
+            CLI_URL=$(echo "$CLI_JSON" | jq -r '.assets[]? | select(.name | test("linux"; "i")) | .browser_download_url' | head -n 1)
           fi
 
           echo "Baixando CLI de: $CLI_URL"
@@ -49,19 +46,22 @@ jobs:
           GEODE_BIN_DIR=$(find $HOME/geode-cli -type f -name "geode" -exec dirname {} \; | head -n 1)
           echo "CLI em: $GEODE_BIN_DIR"
           echo "$GEODE_BIN_DIR" >> $GITHUB_PATH
+          export PATH="$GEODE_BIN_DIR:$PATH"
 
-          SDK_JSON=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/geode-sdk/geode/releases/tags/v6.0.0" || true)
-          SDK_URL=$(echo "$SDK_JSON" | jq -r '.assets[]? | select(.name | test("sdk"; "i")) | .browser_download_url' | head -n 1)
+          geode sdk install v6.0.0 || true
+          SDK_DIR=$(find $HOME /root / -maxdepth 4 -name "CMakeLists.txt" -path "*geode*" 2>/dev/null | head -n 1 | xargs dirname 2>/dev/null || true)
 
-          if [ -z "$SDK_URL" ]; then
-            echo "Fallback na URL direta do Geode SDK v6.0.0..."
-            SDK_URL="https://github.com/geode-sdk/geode/releases/download/v6.0.0/geode-sdk.zip"
+          if [ -z "$SDK_DIR" ]; then
+            SDK_JSON=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/geode-sdk/geode/releases/tags/v6.0.0" || true)
+            echo "Assets do v6.0.0:"
+            echo "$SDK_JSON" | jq -r '.assets[]?.name' || true
+            SDK_URL=$(echo "$SDK_JSON" | jq -r '.assets[]? | select(.name | endswith(".zip")) | .browser_download_url' | head -n 1)
+
+            curl -fsSL "$SDK_URL" -o sdk_pkg
+            unzip -q sdk_pkg -d $HOME/geode-sdk
+            SDK_DIR=$(find $HOME/geode-sdk -maxdepth 2 -name "CMakeLists.txt" -exec dirname {} \; | head -n 1)
           fi
 
-          echo "Baixando SDK de: $SDK_URL"
-          curl -fsSL "$SDK_URL" -o sdk_pkg
-          unzip -q sdk_pkg -d $HOME/geode-sdk
-          SDK_DIR=$(find $HOME/geode-sdk -maxdepth 2 -name "CMakeLists.txt" -exec dirname {} \; | head -n 1)
           echo "SDK em: $SDK_DIR"
           echo "GEODE_SDK=$SDK_DIR" >> $GITHUB_ENV
 
@@ -76,4 +76,3 @@ jobs:
         with:
           name: gamemode-switcher-android64
           path: build/*.geode
-
