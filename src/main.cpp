@@ -16,6 +16,7 @@ using namespace geode::prelude;
 #include <string>
 
 static bool c_custom = false;
+static bool g_viewCustomMap = false;
 static std::vector<std::string> c_customBG;
 static std::vector<std::string> g_customBGM;
 
@@ -27,6 +28,12 @@ static std::string getCustomMapPath() {
 }
 
 static std::vector<World> customTM(float width, float height) {
+    if (!g_viewCustomMap) {
+        c_custom = false;
+        c_customBG.clear();
+        g_customBGM.clear();
+        return getWorlds(width, height);
+    }
     auto mapPath = getCustomMapPath();
 
     auto gg = geode::utils::file::readString(mapPath);
@@ -336,45 +343,47 @@ public:
 
     std::vector<World> ensureCustomMapExists() {
         auto win = CCDirector::sharedDirector()->getWinSize();
+        g_viewCustomMap = true;
         auto worlds = customTM(win.width, win.height);
         if (c_custom && !worlds.empty()) {
             return worlds;
         }
 
-        // Cria um novo mapa customizado baseado no mundo atual (ou padrao)
-        size_t srcIdx = (theWorldWeAreIn < worlds.size()) ? theWorldWeAreIn : 0;
-        World baseWorld = worlds[srcIdx];
-        if (baseWorld.title.empty()) {
-            baseWorld.title = "My Custom Map";
-        }
-        if (baseWorld.desc.empty()) {
-            baseWorld.desc = "Custom levels";
-        }
-        if (baseWorld.levels.empty()) {
-            baseWorld.levels.push_back(WorldLevel{
-                123562726,
-                win.width * 0.35f,
-                win.height * 0.55f,
-                1,
-                "Player",
-                0,
-                0
-            });
-        }
+        World baseWorld;
+        baseWorld.title = "Meu Mapa Customizado";
+        baseWorld.desc = "Clique no + embaixo para editar ou por IDs";
+        baseWorld.audio = "";
+        baseWorld.levels.push_back(WorldLevel{
+            123562726,
+            win.width * 0.50f,
+            win.height * 0.50f,
+            1,
+            "Custom",
+            0,
+            0
+        });
 
         std::vector<World> created = {baseWorld};
-        if (c_customBG.empty()) c_customBG.push_back("");
-        if (g_customBGM.empty()) g_customBGM.push_back("");
+        c_customBG = {""};
+        g_customBGM = {""};
         saveWorldsToCustomJson(created);
         c_custom = true;
         return created;
     }
 
     void onOpenMyCustomMap(CCObject*) {
-        ensureCustomMapExists();
-        theWorldWeAreIn = 0;
-        this->refreshLvls(0);
-        Notification::create("Seu mapa customizado!", NotificationIcon::Info, 1.0f)->show();
+        if (!g_viewCustomMap) {
+            ensureCustomMapExists();
+            theWorldWeAreIn = 0;
+            this->refreshLvls(0);
+            Notification::create("Meu Mapa Customizado!", NotificationIcon::Success, 1.2f)->show();
+        } else {
+            g_viewCustomMap = false;
+            c_custom = false;
+            theWorldWeAreIn = 0;
+            this->refreshLvls(0);
+            Notification::create("Mundos Normais!", NotificationIcon::Info, 1.2f)->show();
+        }
     }
 
     void onPlusMenu(CCObject*) {
