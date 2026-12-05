@@ -19,11 +19,11 @@ static bool c_custom = false;
 static std::vector<std::string> c_customBG;
 static std::vector<std::string> g_customBGM;
 
-static std::filesystem::path getCustomMapPath() {
+static std::string getCustomMapPath() {
     auto configDir = Mod::get()->getConfigDir(true);
     auto customDir = configDir / "custom";
     (void)geode::utils::file::createDirectoryAll(customDir);
-    return customDir / "map.json";
+    return (customDir / "map.json").string();
 }
 
 static std::vector<World> customTM(float width, float height) {
