@@ -46,13 +46,21 @@ jobs:
           echo "$(dirname "$CLI_BIN")" >> $GITHUB_PATH
           export PATH="$(dirname "$CLI_BIN"):$PATH"
 
-          # Alimenta respostas validas com limite de tempo para nao travar em loop
           printf "1\ndefault\n%s\n%s\ny\nn\n" "$HOME/geode-sdk" "$HOME/ndk/android-ndk-r26d" | timeout 15 geode config setup || true
-          geode config set sdk-path "$HOME/geode-sdk" || true
 
-      - name: Install Geode SDK v6.0.0 & Android64 binaries
+      - name: Install Geode SDK
         run: |
-          geode sdk install v6.0.0 || true
+          geode sdk install || true
+
+      - name: Export GEODE_SDK & Install Android64 binaries
+        run: |
+          FOUND_SDK=$(find "$HOME" / -maxdepth 4 -name "CMakeLists.txt" -path "*geode*" 2>/dev/null | head -n 1 | xargs dirname 2>/dev/null || true)
+          echo "SDK encontrado em: $FOUND_SDK"
+          if [ -n "$FOUND_SDK" ]; then
+            export GEODE_SDK="$FOUND_SDK"
+            echo "GEODE_SDK=$FOUND_SDK" >> $GITHUB_ENV
+            geode sdk set-path "$FOUND_SDK" || true
+          fi
           geode sdk install-binaries -p android64
 
       - name: Build mod
