@@ -119,8 +119,9 @@ protected:
             req.post(url),
             [this](web::WebResponse res) {
                 if (!res.ok()) {
-                    setStatus(fmt::format("Erro HTTP {}", res.code()));
-                    Notification::create("Falha na requisicao ao Gemini!", NotificationIcon::Error, 1.5f)->show();
+                    auto errMsg = res.errorMessage();
+                    setStatus(fmt::format("Erro {}: {}", res.code(), errMsg));
+                    Notification::create(fmt::format("Rede ({}): {}", res.code(), errMsg), NotificationIcon::Error, 2.0f)->show();
                     return;
                 }
 
