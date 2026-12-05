@@ -195,8 +195,7 @@ protected:
             pl->m_player2->m_yVelocity = 0.0;
             pl->m_player2->m_isOnGround = false;
         }
-            }
-        }
+
     }
 
     void onSelectMini(CCObject* sender) {
