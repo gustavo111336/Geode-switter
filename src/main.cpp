@@ -31,7 +31,7 @@ static std::vector<World> customTM(float width, float height) {
     }
 
     auto yayyyy = matjson::parse(*gg);
-    if (!yayyyy || !yayyyy->isArray()) {
+    if (!yayyyy || !yayyyy.unwrap().isArray()) {
         c_custom = false;
         c_customBG.clear();
         g_customBGM.clear();
@@ -42,7 +42,7 @@ static std::vector<World> customTM(float width, float height) {
     c_customBG.clear();
     g_customBGM.clear();
 
-    for (auto& wv : *yayyyy) {
+    for (auto& wv : yayyyy.unwrap()) {
         World w;
         w.title = wv["title"].asString().unwrapOr("");
         w.desc  = wv["shortText"].asString().unwrapOr("");
@@ -379,7 +379,7 @@ public:
                 }
     FOUND:
         GameLevelManager::get()->m_levelDownloadDelegate = &s_delegate;
-        GameLevelManager::get()->downloadLevel(id, false);
+        GameLevelManager::get()->downloadLevel(id, false, 0);
     }
 
     static cocos2d::CCScene* scene() {
