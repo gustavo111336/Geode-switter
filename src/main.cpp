@@ -208,8 +208,8 @@ protected:
         auto pl = PlayLayer::get();
         if (!pl || !pl->m_player1) return;
         bool isMini = (sender->getTag() == 1);
-        pl->m_player1->togglePlayerScale(isMini);
-        if (pl->m_player2) pl->m_player2->togglePlayerScale(isMini);
+        pl->m_player1->togglePlayerScale(isMini, false);
+        if (pl->m_player2) pl->m_player2->togglePlayerScale(isMini, false);
         Notification::create(isMini ? "Modo Pequeno!" : "Modo Normal!", NotificationIcon::Info, 0.8f)->show();
     }
 
