@@ -405,6 +405,7 @@ namespace openhack::hacks {
     }
 
     bool applyOpcode(const gd::sigscan::Opcode &opcode, bool enable) {
+#ifdef _WIN32
         uintptr_t handle;
         if (opcode.library.empty()) {
             handle = utils::getModuleHandle();
@@ -416,9 +417,15 @@ namespace openhack::hacks {
 
         std::vector<uint8_t> bytes = enable ? opcode.patched : opcode.original;
         return utils::patchMemory(address, bytes);
+#else
+        (void)opcode;
+        (void)enable;
+        return false;
+#endif
     }
 
     bool verifyOpcode(const gd::sigscan::Opcode &opcode) {
+#ifdef _WIN32
         uintptr_t handle;
         if (opcode.library.empty()) {
             handle = utils::getModuleHandle();
@@ -430,5 +437,9 @@ namespace openhack::hacks {
 
         std::vector<uint8_t> bytes = utils::readMemory(address, opcode.original.size());
         return bytes == opcode.original;
+#else
+        (void)opcode;
+        return false;
+#endif
     }
 }
