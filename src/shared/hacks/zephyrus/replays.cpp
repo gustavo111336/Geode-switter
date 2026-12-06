@@ -9,9 +9,11 @@
 
 namespace openhack::hacks {
 
+    #ifdef _WIN32
     static zephyrus::Zephyrus s_replayEngine;
+#endif
     static bool s_levelFinished = false;
-
+#ifdef _WIN32
     void Zephyrus::onInit() {
         // Set the default value
         config::setIfEmpty("zephyrus.state", 0);
@@ -207,5 +209,14 @@ namespace openhack::hacks {
     void Zephyrus::endAnimation() {
         s_levelFinished = true;
     }
-
+#else
+    void Zephyrus::onInit() {}
+    void Zephyrus::update() {}
+    bool Zephyrus::isCheating() { return false; }
+    void Zephyrus::PlayerObjectPushButton(PlayerObject *, int) {}
+    void Zephyrus::PlayerObjectReleaseButton(PlayerObject *, int) {}
+    void Zephyrus::GJBaseGameLayerProcessCommands() {}
+    void Zephyrus::PlayLayerResetLevel() {}
+    void Zephyrus::endAnimation() { s_levelFinished = true; }
+#endif
 }

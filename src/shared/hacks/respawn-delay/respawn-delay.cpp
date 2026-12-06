@@ -18,6 +18,7 @@ namespace openhack::hacks {
         config::setIfEmpty("hack.respawn_delay.delay", 0.5f);
         delay = config::get<float>("hack.respawn_delay.delay");
 
+#ifdef _WIN32
         // Initialize toggle
         std::vector<gd::sigscan::Opcode> opcodes = gd::sigscan::match(
                 "E9????F30F1005^????68????C683",
@@ -56,6 +57,10 @@ namespace openhack::hacks {
         opcodes.insert(opcodes.end(), customBypass.begin(), customBypass.end());
         s_respawnDelay = new ToggleComponent("", "", opcodes);
         toggleDelayPatch();
+#else
+        L_WARN("RespawnDelay signature scan not supported on this platform");
+        return;
+#endif
 
         // Initialize keybind
         menu::keybinds::setKeybindCallback("respawn_delay.enabled", []() {

@@ -20,6 +20,7 @@ namespace openhack::hacks {
         config::setIfEmpty("hack.random_seed.seed", 0);
         config::setIfEmpty("hack.random_seed.freeze", false);
 
+#ifdef _WIN32
         // Find the seed address from "mov [DWORD PTR ds:?], eax"
         uintptr_t movToSeedAddr = gd::sigscan::findPattern("A3^????C783??000000000000C6");
         if (movToSeedAddr != 0) {
@@ -31,6 +32,10 @@ namespace openhack::hacks {
             L_WARN("Failed to find seed address");
             return;
         }
+#else
+        L_WARN("RandomSeed signature scan not supported on this platform");
+        return;
+#endif
 
         // Initialize keybind
         menu::keybinds::setKeybindCallback("random_seed.enabled", []() {
