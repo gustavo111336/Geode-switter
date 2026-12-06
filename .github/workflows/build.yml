@@ -2,7 +2,6 @@ name: Build Geode Mod (Android64)
 
 on:
   push:
-    branches: [ main, master ]
   workflow_dispatch:
 
 jobs:
@@ -11,8 +10,6 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          submodules: recursive
 
       - name: Build Geode Mod for Android64
         id: build
@@ -23,5 +20,5 @@ jobs:
       - name: Upload .geode artifact
         uses: actions/upload-artifact@v4
         with:
-          name: gamemode-switcher-android64
+          name: openhack-android64
           path: ${{ steps.build.outputs.build-output }}
