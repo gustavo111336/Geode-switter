@@ -1,5 +1,7 @@
 #pragma once
 
+#if defined(_WIN32) || defined(GEODE_IS_WINDOWS)
+
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -476,3 +478,13 @@ namespace gd::sigscan {
         return results;
     }
 }
+#else
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
+namespace sigscan {
+    inline uintptr_t findPattern(uintptr_t, const char*) { return 0; }
+    inline uintptr_t findPattern(const char*, const char*) { return 0; }
+}
+#endif
