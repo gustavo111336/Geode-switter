@@ -13,15 +13,13 @@ namespace openhack::hacks {
         config::setIfEmpty("hack.display.tps_bypass", false);
 
         // Patch to remove minimum 60 FPS limit
-        #ifdef _WIN32
+#ifdef _WIN32
         auto match = gd::sigscan::match("0F2F05????^762AFF15", "9090");
-#else
-        decltype(gd::sigscan::match("", "")) match;
-#endif
         if (match.empty())
             L_WARN("Failed to find signature for Display");
         else
             s_fpsLimitBypass = new ToggleComponent("", "", match);
+#endif
 
         // Create window
         menu::addWindow("Display", [&]() {
