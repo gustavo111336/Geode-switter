@@ -341,6 +341,8 @@ namespace openhack::utils {
 
 
 #ifndef _WIN32
+    template <typename T>
+    inline bool writeMemory(uintptr_t, T) { return false; }
     inline void resetWindowHandle() {}
     inline std::string getKeyName(uint32_t) { return ""; }
     inline uint32_t getKeyCode(std::string_view) { return 0; }

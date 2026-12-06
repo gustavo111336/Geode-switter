@@ -2,7 +2,9 @@
 #include "../../menu/menu.hpp"
 #include "../labels/labels.hpp"
 
+#ifdef _WIN32
 #include <discord_rpc.h>
+#endif
 
 namespace openhack::hacks {
 
@@ -52,7 +54,9 @@ namespace openhack::hacks {
         DiscordEventHandlers handlers;
         memset(&handlers, 0, sizeof(handlers));
         handlers.errored = handleDiscordError;
+#ifdef _WIN32
         Discord_Initialize("1212016614325624852", &handlers, 1, nullptr);
+#endif
 
         config::setGlobal("discord_rpc.startTime", std::time(nullptr));
         config::setGlobal("discord_rpc.levelTime", std::time(nullptr));
@@ -66,7 +70,9 @@ namespace openhack::hacks {
             if (config::get<bool>("hack.discord_rpc.enabled")) {
                 updatePresence();
             } else {
+#ifdef _WIN32
                 Discord_ClearPresence();
+#endif
             }
         });
     }
@@ -82,7 +88,9 @@ namespace openhack::hacks {
                 if (config::get<bool>("hack.discord_rpc.enabled")) {
                     updatePresence();
                 } else {
+#ifdef _WIN32
                     Discord_ClearPresence();
+#endif
                 }
             });
         });
@@ -179,7 +187,9 @@ namespace openhack::hacks {
             if (config::get<bool>("hack.discord_rpc.enabled")) {
                 updatePresence();
             } else {
+#ifdef _WIN32
                 Discord_ClearPresence();
+#endif
             }
         }
     }
@@ -284,7 +294,9 @@ namespace openhack::hacks {
         presence.buttons[1].url = buttonUrl1.c_str();
 
         // Send update
+#ifdef _WIN32
         Discord_UpdatePresence(&presence);
+#endif
     }
 
 }

@@ -59,7 +59,9 @@ namespace openhack::menu {
             // "Click Teleport" enables cursor, so we need to check if it's enabled
             if (config::get<bool>("hack.click_tp.enabled", false)) return;
         }
+#ifdef _WIN32
         cocos2d::CCEGLView::sharedOpenGLView()->showCursor(isOpened || canShowInLevel);
+#endif
     }
 
     void toggle() {

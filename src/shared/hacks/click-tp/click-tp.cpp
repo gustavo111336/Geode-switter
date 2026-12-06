@@ -46,7 +46,9 @@ namespace openhack::hacks {
         if (!config::get<bool>("hack.click_tp.enabled", false)) return;
 
         // Always show the cursor
+#ifdef _WIN32
         cocos2d::CCEGLView::sharedOpenGLView()->showCursor(true);
+#endif
 
         // Check if the right mouse button is pressed
         if (!utils::isKeyPressed("RMB")) return;
