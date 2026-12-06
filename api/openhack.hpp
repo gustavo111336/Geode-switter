@@ -4,7 +4,13 @@
 #include <functional>
 
 #if OPENHACK_EXPORT
-    #define OPENHACK_DLL __declspec(dllexport)
+    #if defined(_WIN32)
+#define OPENHACK_DLL __declspec(dllexport)
+#elif defined(__GNUC__) || defined(__clang__)
+#define OPENHACK_DLL __attribute__((visibility("default")))
+#else
+#define OPENHACK_DLL
+#endif
 #else
     #define OPENHACK_DLL __declspec(dllimport)
 #endif

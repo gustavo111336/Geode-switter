@@ -30,6 +30,15 @@
 #endif
 
 namespace openhack::utils {
+    inline std::string getGameVersion() {
+#ifdef OPENHACK_GEODE
+        return geode::Loader::get()->getGameVersion();
+#elif defined(GEODE_GD_VERSION_STRING)
+        return GEODE_GD_VERSION_STRING;
+#else
+        return "2.2091";
+#endif
+    }
     /// @brief Generates a random number between min and max.
     /// @param min The minimum value.
     /// @param max The maximum value.
@@ -136,7 +145,16 @@ namespace openhack::utils {
         parts.push_back(version);
 
         // Get current version
-        auto currentVersion = utils::getGameVersion();
+        auto getGameVersion = []() -> std::string {
+#ifdef OPENHACK_GEODE
+            return geode::Loader::get()->getGameVersion();
+#elif defined(GEODE_GD_VERSION_STRING)
+            return GEODE_GD_VERSION_STRING;
+#else
+            return "2.2091";
+#endif
+        };
+        auto currentVersion = getGameVersion();
 
         // Check if any of the versions are compatible
         bool match = false;
@@ -321,14 +339,4 @@ namespace openhack::utils {
         return str.size() >= suffix.size() && 0 == str.compare(str.size() - suffix.size(), suffix.size(), suffix);
     }
 
-    /// @brief Get the current Geometry Dash version.
-    inline std::string getGameVersion() {
-#ifdef OPENHACK_GEODE
-        return geode::Loader::get()->getGameVersion();
-#elif defined(GEODE_GD_VERSION_STRING)
-        return GEODE_GD_VERSION_STRING;
-#else
-        return "2.2091";
-#endif
-    }
 }
