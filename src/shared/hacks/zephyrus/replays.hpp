@@ -1,7 +1,9 @@
 #pragma once
 
 #include "../hacks.hpp"
+#ifdef _WIN32
 #include <zephyrus.hpp>
+#endif
 
 namespace openhack::hacks {
 
