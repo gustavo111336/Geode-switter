@@ -9,6 +9,5 @@
 #include "macos/macos.hpp"
 #elif defined(__ANDROID__)
 #define PLATFORM_ANDROID
-#error "Android is not supported yet"
 #include "android/android.hpp"
 #endif
