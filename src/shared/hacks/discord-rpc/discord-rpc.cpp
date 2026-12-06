@@ -55,7 +55,6 @@ namespace openhack::hacks {
         DiscordEventHandlers handlers;
         memset(&handlers, 0, sizeof(handlers));
         handlers.errored = handleDiscordError;
-#ifdef _WIN32
         Discord_Initialize("1212016614325624852", &handlers, 1, nullptr);
 #endif
 
@@ -296,7 +295,6 @@ namespace openhack::hacks {
         presence.buttons[1].url = buttonUrl1.c_str();
 
         // Send update
-#ifdef _WIN32
         Discord_UpdatePresence(&presence);
 #endif
     }

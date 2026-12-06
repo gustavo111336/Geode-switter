@@ -79,7 +79,15 @@ namespace openhack::hacks {
             library = opcode.at("lib").get<std::string>();
         }
 
+#ifdef _WIN32
         return {utils::hexToAddr(addrStr), library, off, on};
+#else
+        (void)addrStr;
+        (void)library;
+        (void)off;
+        (void)on;
+        return {};
+#endif
     }
 
     using Opcodes = std::vector<gd::sigscan::Opcode>;
@@ -182,10 +190,15 @@ namespace openhack::hacks {
                 nlohmann::json opcodeList;
                 for (const auto &opcode: opcodes) {
                     nlohmann::json opcodeJson;
+#ifdef _WIN32
                     opcodeJson["addr"] = fmt::format("0x{:X}", opcode.address);
                     opcodeJson["on"] = utils::bytesToHex(opcode.patched);
                     opcodeJson["off"] = utils::bytesToHex(opcode.original);
                     opcodeJson["lib"] = opcode.library;
+#else
+                    (void)opcode;
+                    opcodeJson["addr"] = "0x0";
+#endif
                     opcodeList.push_back(opcodeJson);
                 }
                 maskMap[mask] = opcodeList;
