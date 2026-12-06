@@ -348,6 +348,9 @@ namespace openhack::utils {
     inline uint32_t getKeyCode(std::string_view) { return 0; }
     inline bool isKeyPressed(uint32_t) { return false; }
     inline bool isKeyPressed(std::string_view) { return false; }
+    inline bool isKeyDown(uint32_t) { return false; }
+    inline bool isKeyDown(std::string_view) { return false; }
+    inline bool isKeyDown(const std::string&) { return false; }
     inline void pressKey(uint32_t) {}
     inline void pressKey(std::string_view) {}
 #endif
