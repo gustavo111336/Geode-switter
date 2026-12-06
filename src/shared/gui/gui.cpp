@@ -107,7 +107,7 @@ namespace openhack::gui {
 
         readFontDir(fontDir);
 #ifdef OPENHACK_GEODE
-        std::filesystem::path configDir = static_cast<std::filesystem::path::string_type &&>(geode::Mod::get()->getConfigDir());
+        std::filesystem::path configDir = std::filesystem::path(geode::Mod::get()->getConfigDir().string());
         readFontDir(configDir / "fonts");
 #endif
 
