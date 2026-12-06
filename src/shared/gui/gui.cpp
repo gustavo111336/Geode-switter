@@ -69,7 +69,7 @@ namespace openhack::gui {
         ImGuiIO &io = ImGui::GetIO();
 
         io.IniFilename = nullptr;
-        io.MouseWheelFriction = 6.0f;
+        // io.MouseWheelFriction = 6.0f; // removido no ImGui moderno
 
         // Scan for fonts
         ImFontConfig font_cfg;

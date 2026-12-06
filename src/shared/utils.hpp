@@ -339,4 +339,12 @@ namespace openhack::utils {
         return str.size() >= suffix.size() && 0 == str.compare(str.size() - suffix.size(), suffix.size(), suffix);
     }
 
+
+#ifndef _WIN32
+    inline void resetWindowHandle() {}
+    inline std::string getKeyName(uint32_t) { return ""; }
+    inline uint32_t getKeyCode(std::string_view) { return 0; }
+    inline bool isKeyPressed(uint32_t) { return false; }
+    inline bool isKeyPressed(std::string_view) { return false; }
+#endif
 }
