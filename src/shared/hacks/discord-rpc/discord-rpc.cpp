@@ -51,6 +51,7 @@ namespace openhack::hacks {
         config::setIfEmpty("hack.discord_rpc.editor.state", "{objects} objects");
 
         // Initialize Discord RPC
+#ifdef _WIN32
         DiscordEventHandlers handlers;
         memset(&handlers, 0, sizeof(handlers));
         handlers.errored = handleDiscordError;
@@ -267,6 +268,7 @@ namespace openhack::hacks {
         auto buttonUrl1 = replaceTokens("hack.discord_rpc.button2_url", status.playLayer, status.editorLayer);
 
         // Send presence
+#ifdef _WIN32
         DiscordRichPresence presence;
         memset(&presence, 0, sizeof(presence));
         presence.state = status.state.c_str();
