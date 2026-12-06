@@ -2,7 +2,6 @@ name: Build Geode Mod (Android64)
 
 on:
   push:
-    branches: [ main, master ]
   workflow_dispatch:
 
 jobs:
