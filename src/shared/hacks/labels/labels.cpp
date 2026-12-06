@@ -585,13 +585,21 @@ namespace openhack::hacks {
                 {"{clock}", []() {
                     std::time_t now = std::time(nullptr);
                     std::tm tm{};
+#ifdef _WIN32
                     localtime_s(&tm, &now);
+#else
+                    localtime_r(&now, &tm);
+#endif
                     return fmt::format("{:02d}:{:02d}:{:02d}", tm.tm_hour, tm.tm_min, tm.tm_sec);
                 }},
                 {"{clock12}", []() {
                     std::time_t now = std::time(nullptr);
                     std::tm tm{};
+#ifdef _WIN32
                     localtime_s(&tm, &now);
+#else
+                    localtime_r(&now, &tm);
+#endif
                     int hour = tm.tm_hour;
                     if (hour > 12) hour -= 12;
                     return fmt::format("{:02d}:{:02d}:{:02d} {}", hour, tm.tm_min, tm.tm_sec,
