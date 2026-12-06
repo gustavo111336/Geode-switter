@@ -320,4 +320,15 @@ namespace openhack::utils {
     inline bool endsWith(const std::string &str, const std::string &suffix) {
         return str.size() >= suffix.size() && 0 == str.compare(str.size() - suffix.size(), suffix.size(), suffix);
     }
+
+    /// @brief Get the current Geometry Dash version.
+    inline std::string getGameVersion() {
+#ifdef OPENHACK_GEODE
+        return geode::Loader::get()->getGameVersion();
+#elif defined(GEODE_GD_VERSION_STRING)
+        return GEODE_GD_VERSION_STRING;
+#else
+        return "2.2091";
+#endif
+    }
 }
