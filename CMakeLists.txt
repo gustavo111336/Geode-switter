@@ -67,23 +67,27 @@ target_link_libraries(
     ${PROJECT_NAME}
     INTERFACE
     external_libs
-    opengl32
 )
 
-if (CMAKE_SIZEOF_VOID_P EQUAL 8)
-    # Windows 64
+if (WIN32)
     target_link_libraries(
         ${PROJECT_NAME}
         INTERFACE
-        ${CMAKE_SOURCE_DIR}/libs/glew/lib/Release/x64/glew32.lib
+        opengl32
     )
-else()
-    # Windows 32
-    target_link_libraries(
-        ${PROJECT_NAME}
-        INTERFACE
-        ${CMAKE_SOURCE_DIR}/libs/glew/lib/Release/Win32/glew32.lib
-    )
+    if (CMAKE_SIZEOF_VOID_P EQUAL 8)
+        target_link_libraries(
+            ${PROJECT_NAME}
+            INTERFACE
+            ${CMAKE_SOURCE_DIR}/libs/glew/lib/Release/x64/glew32.lib
+        )
+    else()
+        target_link_libraries(
+            ${PROJECT_NAME}
+            INTERFACE
+            ${CMAKE_SOURCE_DIR}/libs/glew/lib/Release/Win32/glew32.lib
+        )
+    endif()
 endif()
 
 if (PROJECT_IS_TOP_LEVEL)
@@ -118,12 +122,10 @@ else()
 
     add_subdirectory($ENV{GEODE_SDK} ${CMAKE_CURRENT_BINARY_DIR}/geode)
     set(HAS_IMGUI ON)
-    add_subdirectory(libs/imgui-cocos)
 
     target_link_libraries(
         ${PROJECT_NAME}-Geode
         ${PROJECT_NAME}
-        imgui-cocos
     )
 
     # Set "OPENHACK_GEODE" to 1

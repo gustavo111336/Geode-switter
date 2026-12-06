@@ -1,40 +1,48 @@
 {
-	"geode": "3.4.0",
-	"gd": {
-		"win": "2.206"
-	},
-	"version": "v2.4.0",
-	"id": "prevter.openhack",
-	"name": "OpenHack",
-	"developer": "Prevter",
-	"description": "A collection of hacks for Geometry Dash",
-	"tags": ["universal", "gameplay", "cheats", "bugfix"],
-	"repository": "https://github.com/Prevter/GDOpenHack",
-	"issues": {
-		"info": "Join the Discord server for support",
-		"url": "https://discord.gg/HaHn7RSJ4Q"
-	},
-	"resources": {
-		"sprites": [
-			"screenshot-res.png"
-		],
-		"files": [
-			"resources/fonts/*",
-			"resources/hacks/*",
-			"resources/licenses/*"
-		]
-	},
-	"api": {
-		"include": [
-			"api/*.hpp"
-		]
-	},
-	"settings": {
-		"legacy-render": {
-			"name": "Use Legacy rendering",
-			"description": "Use OpenGL 2.0 instead of OpenGL 3.0 for rendering, which can solve some rendering issues on older hardware",
-			"type": "bool",
-			"default": false
-		}
-	}
+    "geode": "6.0.0",
+    "gd": {
+        "win": "2.2091",
+        "android": "2.2091",
+        "mac": "2.2091",
+        "ios": "2.2091"
+    },
+    "version": "v2.4.0",
+    "id": "prevter.openhack",
+    "name": "OpenHack",
+    "developer": "Prevter",
+    "description": "A collection of hacks for Geometry Dash",
+    "tags": [
+        "universal",
+        "gameplay",
+        "cheats",
+        "bugfix"
+    ],
+    "repository": "https://github.com/Prevter/GDOpenHack",
+    "issues": {
+        "info": "Join the Discord server for support",
+        "url": "https://discord.gg/HaHn7RSJ4Q"
+    },
+    "resources": {
+        "sprites": [
+            "screenshot-res.png"
+        ],
+        "files": [
+            "resources/fonts/*",
+            "resources/hacks/*",
+            "resources/licenses/*"
+        ]
+    },
+    "api": {
+        "include": [
+            "api/*.hpp"
+        ]
+    },
+    "settings": {
+        "legacy-render": {
+            "name": "Use Legacy rendering",
+            "description": "Use OpenGL 2.0 instead of OpenGL 3.0 for rendering, which can solve some rendering issues on older hardware",
+            "type": "bool",
+            "default": false
+        }
+    }
 }
